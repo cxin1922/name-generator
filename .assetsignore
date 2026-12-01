@@ -10,3 +10,5 @@ articles/*.md
 .wrangler/
 scripts/
 wrangler.jsonc
+partials/
+data/tools.json

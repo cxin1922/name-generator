@@ -33,6 +33,7 @@ EXCLUDE_DIR_NAMES = {
     "js",
     "data",
     "docs",
+    "partials",
     "scripts",
     "node_modules",
 }
