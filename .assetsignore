@@ -5,3 +5,8 @@ NOTES.md
 docs/
 .claude/
 articles/*.md
+.git
+.gitignore
+.wrangler/
+scripts/
+wrangler.jsonc
