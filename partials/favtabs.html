@@ -1,0 +1,25 @@
+{# 工具頁的收藏抽屜＋側邊標籤。由 scripts/sync_shared_chrome.py 渲染後寫進
+   <!-- SHARED:FAVTABS:START --> 與 <!-- SHARED:FAVTABS:END --> 之間，只有工具頁有這組標記。
+   current 是目前所在的工具（依頁面路徑對應 data/tools.json 的 url），抽屜標題預設顯示它的 favLabel。
+   新增工具時，js/shared.js 的 FAV_TOOLS 也要手動加一筆，這套機制管不到 JavaScript。 #}
+<!-- 收藏：側邊標籤＋右側抽屜。各工具的收藏資料各自獨立存放，見 NOTES.md 第三十節 -->
+<div class="fav-drawer-overlay" id="fav-drawer-overlay" hidden></div>
+<aside class="fav-drawer" id="fav-drawer" aria-hidden="true" aria-labelledby="fav-drawer-title">
+  <div class="fav-drawer-header">
+    <h2 id="fav-drawer-title"><span id="fav-drawer-tool">{{ current.favLabel }}</span>的收藏（<span id="fav-drawer-count">0</span>）</h2>
+    <div class="fav-drawer-actions">
+      <button type="button" class="fav-drawer-clear" id="fav-drawer-clear">清空收藏</button>
+      <button type="button" class="fav-drawer-close" id="fav-drawer-close" aria-label="關閉收藏">×</button>
+    </div>
+  </div>
+  <div class="fav-drawer-body">
+    <p class="fav-drawer-cross-note" id="fav-drawer-cross-note" hidden></p>
+    <p class="favorites-empty-hint" id="favorites-empty-hint">還沒有收藏的名字。在候選卡片點「收藏」，就會出現在這裡（僅存在這台裝置的瀏覽器）。</p>
+    <div class="candidate-grid" id="favorites-grid"></div>
+  </div>
+</aside>
+<div class="fav-tabs" id="fav-tabs" role="group" aria-label="收藏匣（點標籤查看該工具的收藏）">
+  {% for tool in tools %}
+  <button type="button" class="fav-tab" data-fav-tab="{{ tool.favKey }}" aria-controls="fav-drawer" aria-expanded="false"><span class="fav-tab-label">{{ tool.favLabel }}</span><span class="fav-tab-count" data-fav-count="{{ tool.favKey }}">0</span></button>
+  {% endfor %}
+</div>

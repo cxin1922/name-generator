@@ -1,0 +1,20 @@
+{# 全站頁首（logo＋導覽列）。由 scripts/sync_shared_chrome.py 渲染後寫進每頁
+   <!-- SHARED:HEADER:START --> 與 <!-- SHARED:HEADER:END --> 之間。
+   語法：{{ 變數 }} 會做 HTML 跳脫；for／endfor 標籤做迴圈；這種大括號井字號包住的註解不輸出。
+   語法細節見 scripts/sync_shared_chrome.py 開頭說明。
+   工具清單來自 data/tools.json 的 tools；文章精選與 FAQ 是固定站務連結，直接寫在這裡。 #}
+<header class="site-header">
+  <div class="container">
+    <a href="/" class="site-logo">
+      <span class="seal-mark">名</span>
+      <span>取個好名 NameChop</span>
+    </a>
+    <nav class="site-nav">
+      {% for tool in tools %}
+      <a href="{{ tool.url }}">{{ tool.navLabel }}</a>
+      {% endfor %}
+      <a href="/articles/">文章精選</a>
+      <a href="/faq">FAQ</a>
+    </nav>
+  </div>
+</header>

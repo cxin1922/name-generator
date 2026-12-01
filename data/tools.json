@@ -1,0 +1,33 @@
+{
+  "_說明": "全站共用區塊（導覽列、頁尾、工具頁收藏標籤）的工具清單。改完執行 python scripts/sync_shared_chrome.py 寫回所有頁面。各欄位用途見 NOTES.md 共用區塊那一節。",
+  "site": {
+    "shareUrl": "https://getnamechop.com/",
+    "shareText": "取個好名：寶寶、小說角色和英文名字，找一個貼近心意的名字"
+  },
+  "tools": [
+    {
+      "slug": "baby-name",
+      "url": "/baby-name/",
+      "navLabel": "寶寶取名",
+      "footerLabel": "寶寶取名",
+      "favKey": "baby",
+      "favLabel": "寶寶取名"
+    },
+    {
+      "slug": "novel-name",
+      "url": "/novel-name/",
+      "navLabel": "小說角色取名",
+      "footerLabel": "小說角色取名",
+      "favKey": "novel",
+      "favLabel": "小說取名"
+    },
+    {
+      "slug": "english-name",
+      "url": "/english-name/",
+      "navLabel": "英文名字產生器",
+      "footerLabel": "英文名字產生器",
+      "favKey": "english",
+      "favLabel": "英文名字"
+    }
+  ]
+}
