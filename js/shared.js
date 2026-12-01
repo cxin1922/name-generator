@@ -241,6 +241,12 @@ const NG = (function () {
       dir: "novel-name",
       meaningFallback: "",
     },
+    // 英文名字產生器：卡片的 meaningSummary 放常見度說明文字，沒有時留空。
+    english: {
+      label: "英文名字",
+      dir: "english-name",
+      meaningFallback: "",
+    },
   };
   // pageTool：目前所在的工具頁；viewTool：抽屜目前顯示哪個工具的收藏（由側邊標籤切換）。
   const favState = { pageTool: null, viewTool: null };
@@ -937,9 +943,12 @@ const NG = (function () {
   // 疊著舊的結果頁，到了步驟 1 按上一頁反而跑回結果，違反「步驟 1 再按上一頁就離開」）。
   // 步驟 1（或分享視圖）是 ngDepth 0 的那一筆，再按上一頁就是瀏覽器原本的上一個網頁，不會卡住。
   // opts.hasShared：這次載入有沒有分享內容；opts.render(view)：只負責畫面切換，不碰 history。
-  const VIEW_ORDER = ["shared", "step1", "step2", "result"];
+  // opts.viewOrder（選填）：畫面順序。單頁表單沒有 step2，要傳 ["shared", "step1", "result"]，
+  // 否則 backTo 用索引差算退幾筆會多退一筆。沒傳時用預設的兩步表單順序。
+  const DEFAULT_VIEW_ORDER = ["shared", "step1", "step2", "result"];
 
   function createViewHistory(opts) {
+    const VIEW_ORDER = Array.isArray(opts.viewOrder) ? opts.viewOrder : DEFAULT_VIEW_ORDER;
     let pendingTarget = null;
     // sid：這次頁面實例（一次新開的瀏覽）的識別碼，寫進每筆紀錄的 state，sessionStorage 的還原資料也用它分開存。
     // 同一個分頁可能先後開過好幾次同一個工具頁（例如自己的結果頁→點進別人的分享連結），不分開存的話，

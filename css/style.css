@@ -301,7 +301,7 @@ p {
 
 .tool-cards {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 24px;
   margin: 30px 0 50px;
 }
@@ -1825,4 +1825,36 @@ main h1[tabindex="-1"]:focus {
   .article-list-item:active {
     background-color: #efece3;
   }
+}
+
+/* ---------- 英文名字產生器（english-name/） ---------- */
+
+/* 26 顆字母按鈕用等寬格線排列，窄螢幕自動換列，不產生水平捲軸。 */
+.letter-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 6px;
+}
+
+.letter-row .letter-btn {
+  padding: 8px 0;
+  text-align: center;
+  font-family: var(--font-sans);
+}
+
+/* 切換性別後，已選字母被自動取消時的說明。 */
+.letter-notice {
+  font-size: 13px;
+  color: var(--color-seal);
+  margin: 8px 0 0;
+}
+
+/* 結果卡的字母符合標示：符合用墨色實線，不符合用虛線。 */
+.candidate-tag.candidate-tag-letter-match {
+  border-color: var(--color-ink);
+  color: var(--color-ink);
+}
+
+.candidate-tag.candidate-tag-letter-miss {
+  border-style: dashed;
 }
