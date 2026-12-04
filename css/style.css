@@ -979,6 +979,14 @@ html.ng-shared-leaving {
   color: var(--color-ink-soft);
 }
 
+/* 英文名字產生器：名字下方的 KK 音標 */
+.candidate-kk {
+  margin-top: -6px;
+  font-size: 15px;
+  color: var(--color-ink-soft);
+  overflow-wrap: anywhere;
+}
+
 .candidate-meaning {
   font-size: 14px;
   color: var(--color-ink-soft);
@@ -1857,4 +1865,36 @@ main h1[tabindex="-1"]:focus {
 
 .candidate-tag.candidate-tag-letter-miss {
   border-style: dashed;
+}
+
+/* 中文名字輸入框：只填 1 到 3 個字，不需要整列寬。 */
+.zh-name-input {
+  max-width: 200px;
+}
+
+/* 結果卡的發音比對標示：對到用墨色實線，發音不接近與沒有發音資料用虛線，跟字母標示一致。 */
+.candidate-tag.candidate-tag-sound-match {
+  border-color: var(--color-ink);
+  color: var(--color-ink);
+}
+
+.candidate-tag.candidate-tag-sound-miss {
+  border-style: dashed;
+}
+
+/* 結果上方的發音比對說明（某個字對不到、或沒有發音接近的名字時才出現）。 */
+.sound-summary {
+  font-size: 14px;
+  color: var(--color-ink-soft);
+  border-left: 3px solid var(--color-seal);
+  padding: 4px 0 4px 10px;
+  margin: 0 0 12px;
+}
+
+.sound-summary p {
+  margin: 0;
+}
+
+.sound-summary p + p {
+  margin-top: 4px;
 }
