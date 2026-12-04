@@ -48,7 +48,7 @@
   </nav>
 
   <h1>英文名字產生器</h1>
-  <p class="form-intro">性別和開頭字母都可以不選，直接按「產生英文名字」就會隨機抽出 5 個名字，每個附上在美國的常見程度。想幫自己或孩子取英文名字，可以先從這裡找幾個喜歡的。</p>
+  <p class="form-intro">性別、開頭字母和中文名字都可以不填，直接按「產生英文名字」就會隨機抽出 5 個名字，每個附上在美國的常見程度。填了中文名字，會優先列出發音相近的英文名字。想幫自己或孩子取英文名字，可以先從這裡找幾個喜歡的。</p>
 
   <section id="shared-section" class="shared-section" hidden>
     <h2>有人跟你分享了這個名字</h2>
@@ -82,6 +82,13 @@
         <p class="letter-notice" id="letter-notice" role="status" aria-live="polite" hidden></p>
       </div>
 
+      <div class="field-group">
+        <label class="field-label" for="zh-name-input">中文名字（選填）</label>
+        <p class="field-hint" id="zh-name-hint">只填名字，不含姓，1 到 3 個字。會找第一個音跟名字裡任一個字相近的英文名字，這是用發音做的近似比對，不是正式音譯。</p>
+        <input type="text" id="zh-name-input" class="zh-name-input" placeholder="例如：雅婷" autocomplete="off" aria-describedby="zh-name-hint zh-name-notice">
+        <p class="letter-notice" id="zh-name-notice" role="status" aria-live="polite" hidden></p>
+      </div>
+
       <div class="form-nav">
         <span class="spacer"></span>
         <button type="submit" id="btn-generate" class="btn btn-seal">產生英文名字</button>
@@ -94,6 +101,7 @@
       <h2 style="margin:0;" id="result-title">為你找到的 5 個名字</h2>
       <button type="button" id="btn-reset-form-result" class="link-btn reset-form-btn" title="所有條件與已產生的結果都會清除">全部清空</button>
     </div>
+    <div class="sound-summary" id="sound-summary" role="status" aria-live="polite" hidden></div>
     <div class="candidate-grid" id="candidate-grid"></div>
     <div class="result-actions-bottom">
       <button type="button" id="btn-regenerate" class="btn btn-seal btn-small">再產生一次</button>
@@ -105,36 +113,36 @@
 
   <section class="article-body tool-guide">
     <h2>英文名字產生器怎麼用</h2>
-    <p>性別可以選「不限」「男」或「女」，開頭字母可以複選，也可以都不選，按「產生英文名字」就會列出 5 個名字。「再產生一次」會用同樣的條件換一批，「修改條件」會回到表單。收藏的名字只存在這台裝置的瀏覽器裡。</p>
+    <p>性別、開頭字母和中文名字都可以不填，按「產生英文名字」就會列出 5 個名字。「再產生一次」用同樣條件換一批，「修改條件」回到表單。收藏的名字只存在這台裝置的瀏覽器裡。</p>
 
     <h2>常見問題</h2>
 
     <h3>名單裡的英文名字從哪裡來？</h3>
-    <p>名字、性別和常見度，是用美國社會安全局（Social Security Administration，SSA）公開的全國名字資料統計的。資料以 CC0（Creative Commons Zero，公眾領域貢獻宣告）釋出，資料日期 2026-03-01。收錄的是 2020 到 2025 年與 1926 到 2025 年兩段期間排名靠前的名字，再經過篩選。</p>
+    <p>名字、性別和常見度，是用美國社會安全局（Social Security Administration，SSA）公開的全國名字資料統計的，資料以 CC0（Creative Commons Zero，公眾領域貢獻宣告）釋出，資料日期 2026-03-01。</p>
 
     <h3>卡片上的常見度是什麼意思？代表在台灣也常見嗎？</h3>
-    <p>「美國近年」指 2020 到 2025 年出生者的名次，「近百年常見」是只出現在 1926 到 2025 年前 100 名的名字；男女榜都有的名字取較前面的名次。這是美國的情形，不代表台灣。</p>
+    <p>「美國近年」指 2020 到 2025 年出生者的名次，「近百年常見」是近年前 500 名以外、1926 到 2025 年排在前 300 名的名字。這是美國的情形，不代表台灣。</p>
 
     <h3>有男生女生都能用的英文名字嗎？</h3>
-    <p>有，卡片上標「中性」的就是，在美國的資料裡男生和女生都有一定比例的人使用。選「男」或「女」時，中性名字也會出現。</p>
+    <p>有，卡片上標「中性」的就是，在美國男女都有一定比例使用，選「男」或「女」時也會出現。</p>
 
     <h3>同樣的條件，為什麼每次抽到的不一樣？</h3>
-    <p>沒選開頭字母時是平均隨機抽。同一次瀏覽裡會先抽沒出現過的名字，全部出現過一輪才重複，並跳出提示。</p>
+    <p>沒選開頭字母也沒填中文名字時是平均隨機抽。同一次瀏覽會先抽沒出現過的名字，全部出現過一輪才重複並提示。</p>
 
-    <h3>選的開頭字母不到 5 個名字怎麼辦？</h3>
-    <p>開頭字母是優先條件。符合的名字在 5 個以內時，每一批全部列出，其餘位置用其他名字依常見度補滿，卡片上標「不是你指定的字母開頭」。符合的超過 5 個時，只會出現符合的名字。</p>
+    <h3>符合條件的名字不到 5 個怎麼辦？</h3>
+    <p>開頭字母和中文名字都是優先條件，兩個都填時發音優先。符合的在 5 個以內時每批全部列出，其餘用其他名字依常見度補滿並標示；超過 5 個時只出現符合的名字。</p>
 
     <h3>可以輸入中文名字，找發音相近的英文名字嗎？</h3>
-    <p>目前還不行。用中文名字找發音相近英文名字的功能正在規劃中，之後會加到這個頁面，歡迎先把本頁加入書籤。</p>
+    <p>可以，只填名不含姓。名字裡任一個字跟英文名字第一個音的聲母、韻母都相近，標「發音接近」；只有聲母相近（沒有聲母時要第一個音同類），標「開頭音相近」，並寫出對到哪個字。這是近似比對，不是正式音譯。字庫沒有的字目前無法比對，會用其餘的字比對。</p>
+
+    <h3>英文名字的發音資料從哪裡來？</h3>
+    <p>英文發音取自 Carnegie Mellon University 的 CMU Pronouncing Dictionary（<a href="/data/LICENSE-cmudict.txt">授權聲明</a>），部分取自 <a href="https://en.wiktionary.org/" target="_blank" rel="noopener">Wiktionary</a>（<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>，Creative Commons Attribution-ShareAlike 4.0，創用 CC 姓名標示、相同方式分享），經本站規則轉成近似華語音節。名字下方的 KK 音標（Kenyon and Knott 音標，台灣英語字典常用的標法）也是由這些英文發音依規則轉成，不是逐字查字典，少數名字可能跟字典上的寫法不同，僅供參考。</p>
 
     <h3>抽到的名字有附意思嗎？</h3>
-    <p>目前只顯示名字、中性標記和在美國的常見度。名字意思也在規劃中。</p>
-
-    <h3>會一起產生姓氏嗎？</h3>
-    <p>不會，這裡只產生名字（first name）。</p>
+    <p>目前沒有，還在規劃中。</p>
 
     <h3>抽到的英文名字可以放進護照嗎？</h3>
-    <p>自己取的英文名字想放進護照，是申請登載在「外文別名」。依《護照條例施行細則》第 14-1 條，第一次取用要有姓氏，並和外文姓名的姓氏一致，或依中文姓氏的讀音音譯；政府核發的外文證件、醫院出生證明，或立案學校的在學、畢業證明上已有外文姓名的，不受這項姓氏限制。名字要符合一般使用的習慣，外文別名原則上以一個為限。完整說明可以看<a href="/articles/huzhao-yingwen-mingzi">護照英文名字可以自己選嗎</a>。</p>
+    <p>可以申請登載在護照的「外文別名」。依《護照條例施行細則》第 14-1 條，第一次取用要有姓氏，並和外文姓名的姓氏一致，或依中文姓氏的讀音音譯，已有外文證件等情形不受這項限制；外文別名原則上以一個為限。詳見<a href="/articles/huzhao-yingwen-mingzi">護照英文名字可以自己選嗎</a>。</p>
   </section>
 
 </main>

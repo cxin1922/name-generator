@@ -1,0 +1,24 @@
+{
+  "_meta": {
+    "description": "英文名字產生器的發音比對資料：取自 English Wiktionary 詞條的讀音。",
+    "source": "English Wiktionary（https://en.wiktionary.org/）。各筆的 sourceUrl 是來源詞條網址，revid 是讀取時的詞條版本。",
+    "license": "CC BY-SA 4.0（Creative Commons Attribution-ShareAlike 4.0，創用 CC 姓名標示、相同方式分享）",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "已由 IPA 轉換為近似華語音節（不含聲調），不是正式音譯。另由 ARPAbet 音素依規則轉成 KK 音標（kk 欄），不是字典上的 KK。",
+    "shareAlike": "本檔內容依 CC BY-SA 4.0 相同方式分享。"
+  },
+  "names": [
+    {"name": "Arlo", "zhSound": ["a", "luo"], "sourceUrl": "https://en.wiktionary.org/wiki/Arlo", "revid": 95818466, "kk": "ˈɑrlo"},
+    {"name": "Caroline", "zhSound": ["ka", "luo", "lai", "en"], "sourceUrl": "https://en.wiktionary.org/wiki/Caroline", "revid": 94535336, "kk": "ˈkærəˌlaɪn"},
+    {"name": "Declan", "zhSound": ["dai", "ke", "lun"], "sourceUrl": "https://en.wiktionary.org/wiki/Declan", "revid": 91633264, "kk": "ˈdɛklən"},
+    {"name": "Elias", "zhSound": ["yi", "lai", "ya", "si"], "sourceUrl": "https://en.wiktionary.org/wiki/Elias", "revid": 95938731, "kk": "ɪˈlaɪəs"},
+    {"name": "Ezekiel", "zhSound": ["yi", "xi", "qi", "ya", "er"], "sourceUrl": "https://en.wiktionary.org/wiki/Ezekiel", "revid": 95938746, "kk": "ɪˈzikiəl"},
+    {"name": "Isla", "zhSound": ["ai", "la"], "sourceUrl": "https://en.wiktionary.org/wiki/Isla", "revid": 93487243, "kk": "ˈaɪlə"},
+    {"name": "Jace", "zhSound": ["jie", "si"], "sourceUrl": "https://en.wiktionary.org/wiki/Jace", "revid": 86214662, "kk": "dʒes"},
+    {"name": "Jayce", "zhSound": ["jie", "si"], "sourceUrl": "https://en.wiktionary.org/wiki/Jayce", "revid": 70696571, "kk": "dʒes"},
+    {"name": "Lyla", "zhSound": ["lai", "la"], "sourceUrl": "https://en.wiktionary.org/wiki/Lyla", "revid": 84062858, "kk": "ˈlaɪlə"},
+    {"name": "Malachi", "zhSound": ["ma", "la", "kai"], "sourceUrl": "https://en.wiktionary.org/wiki/Malachi", "revid": 93372897, "kk": "ˈmæləˌkaɪ"},
+    {"name": "Nevaeh", "zhSound": ["ne", "wei", "ya"], "sourceUrl": "https://en.wiktionary.org/wiki/Nevaeh", "revid": 93604253, "kk": "nəˈveə"},
+    {"name": "Sadie", "zhSound": ["sai", "di"], "sourceUrl": "https://en.wiktionary.org/wiki/Sadie", "revid": 91619885, "kk": "ˈsedi"}
+  ]
+}
