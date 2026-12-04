@@ -1267,8 +1267,9 @@ html.ng-shared-leaving {
   margin-bottom: 14px;
 }
 
-/* 工具頁結尾的跨工具連結（見 NOTES.md 第八十三節）：獨立成小標題＋圖示列表，
-   不要寫成接在文章段落後面的完整句子，那樣讀起來會跟上面的長文字糊在一起。 */
+/* 工具頁結尾的跨工具連結（見 NOTES.md 第八十三、八十四節）：「你可能也需要」這個區塊本身
+   獨立於上面的文章段落（靠 margin-top／border-top），但底下的每個連結不用各自包成卡片，
+   用統一的小符號（沿用麵包屑已經在用的「＞」）當列表項目記號即可，不要用 emoji。 */
 .tool-crosslinks {
   margin-top: 28px;
   padding-top: 20px;
@@ -1276,55 +1277,42 @@ html.ng-shared-leaving {
 }
 
 .tool-crosslinks h3 {
-  margin: 0 0 12px;
+  margin: 0 0 10px;
   font-size: 15px;
   color: var(--color-ink-soft);
 }
 
 .tool-crosslinks-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.tool-crosslink-item a {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  background-color: var(--color-card-bg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-base);
-  color: var(--color-ink);
-  text-decoration: none;
-  transition: border-color 0.15s ease;
-}
-
-.tool-crosslink-item a:hover {
-  border-color: var(--color-seal);
-}
-
-.tool-crosslink-icon {
-  font-size: 20px;
-  line-height: 1;
-}
-
-.tool-crosslink-label {
-  display: flex;
-  flex-direction: column;
-}
-
-.tool-crosslink-name {
+.tool-crosslinks-list li {
+  position: relative;
+  padding-left: 1.3em;
+  margin-bottom: 6px;
   font-size: 14px;
+  color: var(--color-ink-soft);
+}
+
+.tool-crosslinks-list li::before {
+  content: "＞";
+  position: absolute;
+  left: 0;
+  color: var(--color-seal);
   font-weight: 700;
 }
 
-.tool-crosslink-desc {
-  font-size: 12px;
-  color: var(--color-ink-soft);
+.tool-crosslinks-list a {
+  color: var(--color-ink);
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tool-crosslinks-list a:hover {
+  border-color: var(--color-seal);
 }
 
 .related-articles {
