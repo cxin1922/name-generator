@@ -1747,6 +1747,11 @@ main h1[tabindex="-1"]:focus {
     bottom: 56px;
   }
 
+  /* 工具頁同時有收藏標籤貼底，回到最上方按鈕要往上讓開，不然兩個會疊在一起 */
+  body:has(.fav-tabs) .back-to-top {
+    bottom: calc(44px + 16px + env(safe-area-inset-bottom, 0px));
+  }
+
   /* 收藏抽屜在較窄螢幕／手機改成從底部滑出的 bottom sheet，不再從右側滑入
      （第二十五輪，見 NOTES.md 第三十二節）：貼齊底邊、寬度佔滿螢幕、高度固定為
      --fav-sheet-h（視窗高度的 80%，但不超過 100vh − 48px，避免在較矮的視窗溢出）。
