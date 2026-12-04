@@ -1297,7 +1297,7 @@ html.ng-shared-leaving {
 }
 
 .tool-crosslinks-list li::before {
-  content: "＞";
+  content: "☞";
   position: absolute;
   left: 0;
   color: var(--color-seal);
