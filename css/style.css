@@ -332,7 +332,7 @@ p {
      同樣是單一 class 選擇器、優先權相同，後宣告的贏，結果子頁內容貼到螢幕邊緣，
      首頁沒有這個問題是因為首頁的 .hero 不是 .container，見 NOTES.md）。 */
   padding-top: 30px;
-  padding-bottom: 60px;
+  padding-bottom: 0;
 }
 
 /* 第十九輪：引言從三段散文縮成一段（見 NOTES.md 第二十五節），h1 與引言的間距一起收緊，把垂直空間讓給表單 */
