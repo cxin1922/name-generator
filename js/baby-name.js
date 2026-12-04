@@ -31,6 +31,7 @@
   };
 
   let charsBase = null;
+  let charMap = null; // 字 -> 字庫資料物件，載入 chars-base.json 後建一次，供 charInfo() 查表
   let babyExtra = null;
 
   const state = {
@@ -75,6 +76,7 @@
       fetch("../data/baby-extra.json").then((r) => r.json()),
     ]);
     charsBase = cb;
+    charMap = new Map(charsBase.chars.map((c) => [c.char, c]));
     babyExtra = be;
 
     populateZodiacSelect();
@@ -578,7 +580,7 @@
   }
 
   function charInfo(ch) {
-    const found = charsBase.chars.find((c) => c.char === ch);
+    const found = charMap.get(ch);
     if (found) return found;
     // 使用者輸入的字輩字若不在字庫裡，視為中性分數（不加分不扣分），仍參與組合（10.1）。
     return { char: ch, pinyin: "", gender: "neutral", tags: [], meaning: "", popularity: 3 };

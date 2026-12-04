@@ -141,6 +141,7 @@
   }
 
   let charsBase = null;
+  let charMap = null; // 字 -> 字庫資料物件，載入 chars-base.json 後建一次，供 charInfo() 查表
   const extraByStyle = {}; // gufeng / modern / campus / mystery -> {identities（保留供內容參考，表單/評分已不讀取）, personalities}
   const namePoolByStyle = {}; // fantasy / japanese / scifi -> {identities（同上，保留參考）, names}
 
@@ -183,6 +184,7 @@
       fetch("../data/novel-scifi.json", { cache: "no-store" }).then((r) => r.json()),
     ]);
     charsBase = cb;
+    charMap = new Map(charsBase.chars.map((c) => [c.char, c]));
     extraByStyle.gufeng = gufeng;
     extraByStyle.modern = modern;
     extraByStyle.campus = campus;
@@ -726,7 +728,7 @@
   }
 
   function charInfo(ch) {
-    return charsBase.chars.find((c) => c.char === ch) ||
+    return charMap.get(ch) ||
       { char: ch, pinyin: "", gender: "neutral", tags: [], personalityTags: [], qualityTags: [], meaning: "", popularity: 3 };
   }
 
