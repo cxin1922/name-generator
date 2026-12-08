@@ -1221,6 +1221,7 @@ html.ng-shared-leaving {
 .article-rich table {
   border-collapse: collapse;
   width: 100%;
+  margin: 1em 0;
   font-size: 15px;
   color: var(--color-ink-soft);
 }
