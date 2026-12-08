@@ -12,7 +12,7 @@
     "kkNote": "kk 是英文名字的 KK 音標（Kenyon and Knott 式，台灣英語字典常用的標法），由發音比對用的 ARPAbet 音素依固定規則轉成，不是逐字查字典的結果：弱化母音（ə、ɪ）、音節性子音與字典上的寫法可能略有不同。音素來源同 zhSound，取自 Wiktionary 的名字放在 english-name-sounds-wiktionary.json（CC BY-SA 4.0）。沒有音素的名字不放這個欄位。"
   },
   "names": [
-    {"name": "Aaliyah", "gender": "female", "popularity": 4, "zhSound": ["a", "li", "ya"], "kk": "ˌɑˈliˌɑ"},
+    {"name": "Aaliyah", "gender": "female", "popularity": 4, "zhSound": ["a", "li", "ya"], "kk": "ɑˈliə"},
     {"name": "Aaron", "gender": "male", "popularity": 4, "zhSound": ["ai", "lun"], "kk": "ˈɛrən"},
     {"name": "Abel", "gender": "male", "popularity": 2, "zhSound": ["ai", "ba", "er"], "kk": "ˈebəl"},
     {"name": "Abigail", "gender": "female", "popularity": 5, "zhSound": ["ai", "bi", "gai", "er"], "kk": "ˈæbəˌgel"},
@@ -549,7 +549,7 @@
     {"name": "Joseph", "gender": "male", "popularity": 5, "zhSound": ["qiao", "se", "fu"], "kk": "ˈdʒosəf"},
     {"name": "Josephine", "gender": "female", "popularity": 4, "zhSound": ["qiao", "se", "fen"], "kk": "ˈdʒosəˌfin"},
     {"name": "Joshua", "gender": "male", "popularity": 4, "zhSound": ["zhuo", "shu", "ya"], "kk": "ˈdʒɑˌʃuə"},
-    {"name": "Josiah", "gender": "male", "popularity": 4, "zhSound": ["qiao", "zai", "ya"], "kk": "dʒoˈzaɪə"},
+    {"name": "Josiah", "gender": "male", "popularity": 4, "zhSound": ["qiao", "sai", "ya"], "kk": "dʒoˈsaɪə"},
     {"name": "Josie", "gender": "female", "popularity": 3, "zhSound": ["qiao", "xi"], "kk": "ˈdʒozi"},
     {"name": "Journey", "gender": "female", "popularity": 2, "zhSound": ["jie", "ni"], "kk": "ˈdʒɝni"},
     {"name": "Joy", "gender": "female", "popularity": 2, "zhSound": ["qiao", "yi"], "kk": "dʒɔɪ"},
