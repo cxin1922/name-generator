@@ -1241,6 +1241,10 @@ html.ng-shared-leaving {
    暖中性色塊跟表單／結果分開，色值沿用 .fav-tab:hover 的 #efece3，不用 --color-card-bg，避免跟可操作的表單卡片混淆。
    範例卡沿用 .candidate-card 系列（較淺的卡片色疊在色塊上），卡片組後面直接接段落，補下方間距避免文字貼著卡片。 */
 .tool-guide {
+  /* 蓋掉 .article-body 的 max-width:680px：這個色塊跟表單區（.form-page／.container，
+     上限 960px）同層，用途是視覺上接續表單，不是文章閱讀版面，寬度要跟表單對齊，
+     不能被文章閱讀寬度限制變窄（見 NOTES.md）。 */
+  max-width: none;
   margin-top: 48px;
   padding: 28px 32px 12px;
   background-color: #efece3;
