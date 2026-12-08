@@ -342,7 +342,7 @@ p {
 
 .form-intro {
   color: var(--color-ink-soft);
-  max-width: 640px;
+  /* 2026-12-08 使用者要求：引言與下方表單框同寬（原 max-width: 640px），四個工具頁一起 */
   font-size: 15px;
   margin-bottom: 16px;
 }
@@ -1963,4 +1963,456 @@ main h1[tabindex="-1"]:focus {
 
 .sound-summary p + p {
   margin-top: 4px;
+}
+
+/* ---------- 菜市場名查詢（common-name/） ---------- */
+/* 前綴 cn-，避免跟其他工具衝突。查詢框放在首屏：表單卡片比其他工具頁緊湊（padding 小一號）。 */
+
+.cn-form-card {
+  padding: 22px 24px;
+}
+
+/* 查詢後結果區會突然長高；瀏覽器的捲動錨定會同時調整捲動位置，跟 scrollIntoView 的平滑捲動
+   互相干擾。這頁關掉捲動錨定（原本是為了已移除的排行表點名字而加，換名字重查時同樣適用，保留）。 */
+.cn-page {
+  overflow-anchor: none;
+}
+
+/* 姓氏（窄）＋名字＋查詢按鈕排一列，按鈕對齊輸入框底部；手機寬度也維持一列。 */
+.cn-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.cn-field {
+  min-width: 0;
+}
+
+.cn-field-surname {
+  flex: 0 0 96px;
+}
+
+.cn-field-given {
+  flex: 0 1 220px;
+}
+
+.cn-input-row .cn-input {
+  width: 100%;
+  font-size: 17px;
+}
+
+.cn-input-row .btn {
+  flex: 0 0 auto;
+  padding: 10px 26px;
+}
+
+.cn-error {
+  font-size: 14px;
+  color: var(--color-seal);
+  margin: 6px 0 0;
+}
+
+.cn-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  margin-top: 16px;
+}
+
+.cn-option-label {
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
+.cn-edition {
+  width: auto;
+  min-width: 160px;
+}
+
+.cn-loading {
+  font-size: 14px;
+  color: var(--color-ink-soft);
+}
+
+.cn-result {
+  padding: 28px 0 12px;
+  scroll-margin-top: 12px;
+}
+
+.cn-result .result-toolbar {
+  margin-bottom: 8px;
+}
+
+.cn-result h2:focus {
+  outline: none;
+}
+
+.cn-split {
+  font-size: 14px;
+  color: var(--color-ink-soft);
+  margin: 0 0 16px;
+}
+
+.cn-card {
+  background-color: var(--color-card-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-base);
+  padding: 18px 22px 14px;
+  margin-bottom: 16px;
+}
+
+.cn-card h3 {
+  font-size: 17px;
+  margin: 0 0 10px;
+  padding-left: 10px;
+  border-left: 3px solid var(--color-seal);
+  line-height: 1.4;
+}
+
+.cn-card p {
+  margin: 0 0 8px;
+}
+
+.cn-card p strong {
+  color: var(--color-seal);
+}
+
+/* 結論卡：「有多常見」。一句結論＋大字數字，其他補充一句一行。 */
+.cn-verdict {
+  border-color: var(--color-border);
+  background-color: #fff;
+}
+
+.cn-lead {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.cn-lead-sm {
+  font-size: 16px;
+}
+
+.cn-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin: 6px 0 12px;
+}
+
+.cn-stat {
+  display: flex;
+  flex-direction: column;
+  min-width: 110px;
+}
+
+.cn-stat-num {
+  font-family: var(--font-serif);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-seal);
+  font-variant-numeric: tabular-nums;
+}
+
+.cn-stat-num small {
+  font-size: 15px;
+  font-weight: 400;
+  margin: 0 3px;
+  color: var(--color-ink);
+}
+
+.cn-stat-label {
+  font-size: 13px;
+  color: var(--color-ink-soft);
+}
+
+.cn-tip {
+  display: block;
+  font-size: 14px;
+  color: var(--color-ink-soft);
+}
+
+.cn-source {
+  font-size: 13px;
+  color: var(--color-ink-soft);
+  margin-top: 10px;
+}
+
+/* 結果區最下方：註記＋出處（各段正文不再夾限制說明） */
+.cn-result-source {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  color: var(--color-ink-soft);
+}
+
+.cn-footnotes {
+  margin: 0 0 6px;
+  padding-left: 1.5em;
+}
+
+.cn-footnotes li {
+  margin-bottom: 2px;
+}
+
+.cn-result-source .cn-source {
+  margin: 6px 0 0;
+}
+
+/* 結果標題列右側的「修改條件」「分享…」兩顆按鈕，間距比照 .result-actions-bottom */
+.cn-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* 排行變化：一句話＋折線（至少兩個點才畫）；男女都有時桌面並排。 */
+.cn-trend-wrap {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px 24px;
+}
+
+.cn-trend-svg {
+  display: block;
+  width: 100%;
+  max-width: 400px;
+  height: auto;
+}
+
+.cn-trend-grid {
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.cn-trend-axis,
+.cn-trend-xlabel {
+  font-size: 11px;
+  fill: var(--color-ink-soft);
+  font-family: var(--font-sans);
+}
+
+.cn-trend-xlabel {
+  font-size: 12px;
+  fill: var(--color-ink);
+}
+
+.cn-trend-line {
+  stroke: var(--color-seal);
+  stroke-width: 2;
+}
+
+.cn-trend-dot {
+  fill: var(--color-seal);
+}
+
+.cn-trend-label {
+  font-size: 12px;
+  font-weight: 700;
+  fill: var(--color-seal);
+  font-family: var(--font-sans);
+}
+
+.cn-trend-miss-line {
+  stroke: var(--color-border);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+/* 出生年代：只列進過前 10 名的年代，一格一個年代。 */
+.cn-decade-grid {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.cn-decade-cell {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-base);
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  background-color: #fff;
+  color: var(--color-ink);
+}
+
+.cn-decade-cell span {
+  display: block;
+}
+
+.cn-decade-rank {
+  color: var(--color-seal);
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.cn-decade-count {
+  color: var(--color-ink-soft);
+}
+
+/* 更多資訊（收合）：用字、男女通用姓名 */
+.cn-more {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-base);
+  background-color: var(--color-card-bg);
+  padding: 12px 22px;
+  margin-bottom: 16px;
+}
+
+.cn-more summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.cn-more[open] summary {
+  margin-bottom: 8px;
+}
+
+.cn-more-title {
+  font-size: 15px;
+  margin: 12px 0 4px;
+}
+
+.cn-more p {
+  margin: 0 0 8px;
+}
+
+.cn-more .cn-more-note {
+  font-size: 13px;
+  color: var(--color-ink-soft);
+}
+
+.cn-char {
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--color-border);
+}
+
+.cn-char:last-of-type {
+  border-bottom: none;
+}
+
+.cn-char-head {
+  margin-bottom: 4px;
+}
+
+.cn-char-glyph {
+  margin-right: 10px;
+  vertical-align: -2px;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  line-height: 1;
+  color: var(--color-seal);
+}
+
+.cn-char-names {
+  font-size: 14px;
+  color: var(--color-ink-soft);
+}
+
+/* 結果畫面最下方的延伸連結：沿用 .tool-crosslinks 列表，跟上面的出處拉開一點 */
+.cn-result-links {
+  margin-top: 20px;
+}
+
+/* 排行表（表單畫面，結果區之後、說明區之前）：外觀沿用 .article-body（標題、段落）與 .article-rich table
+   （表格框線、表頭底色），這裡只補這頁獨有的部分：窄螢幕橫向捲動、表格說明放表格下方、人數靠右、可點的名字、收合列。
+   寬度比照下方 .tool-guide 說明區（同樣蓋掉 .article-body 的 680px），跟表單對齊。 */
+.cn-ranking {
+  max-width: none;
+  margin-top: 40px;
+}
+
+.cn-table-wrap {
+  overflow-x: auto;
+}
+
+.cn-table-wrap caption {
+  caption-side: bottom;
+  text-align: left;
+  font-size: 13px;
+  color: var(--color-ink-soft);
+  padding-top: 6px;
+}
+
+.cn-rank-table thead th {
+  white-space: nowrap;
+}
+
+.cn-rank-table .cn-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cn-name-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--color-ink);
+  cursor: pointer;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cn-name-btn:hover,
+.cn-name-btn:focus-visible {
+  color: var(--color-seal);
+  border-color: var(--color-seal);
+}
+
+.cn-rank-more {
+  display: none;
+}
+
+.cn-ranking.is-expanded .cn-rank-more {
+  display: table-row;
+}
+
+@media (max-width: 700px) {
+  .cn-form-card {
+    padding: 16px;
+  }
+
+  /* 375px 寬時姓氏欄縮窄，讓名字欄的提示字「例如：怡君」完整顯示 */
+  .cn-field-surname {
+    flex-basis: 80px;
+  }
+
+  .cn-field-surname .cn-option-label {
+    white-space: nowrap;
+    font-size: 13px;
+  }
+
+  .cn-field-given {
+    flex: 1 1 auto;
+  }
+
+  .cn-input-row .btn {
+    padding: 10px 18px;
+  }
+
+  .cn-options {
+    gap: 12px 20px;
+  }
+
+  .cn-card,
+  .cn-more {
+    padding: 14px 14px 10px;
+  }
+
+  .cn-stats {
+    gap: 8px 20px;
+  }
+
+  .cn-stat-num {
+    font-size: 26px;
+  }
+
+  .cn-decade-grid {
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  }
 }

@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>菜市場名查詢｜輸入名字看全台排名、人數與年代變化｜取個好名 NameChop</title>
+<meta name="description" content="輸入名字，查它是不是菜市場名：全國男生、女生前 100 名的名次與人數，105、107、112 年版的名次變化，以及進過哪些出生年代的前 10 名，也能看全國男生、女生最常見的前 100 個名字排行。資料來自內政部《全國姓名統計分析》。">
+<link rel="canonical" href="https://getnamechop.com/common-name/">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+<link rel="icon" type="image/x-icon" href="../favicon.ico">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="取個好名 NameChop">
+<meta property="og:url" content="https://getnamechop.com/common-name/">
+<meta property="og:title" content="菜市場名查詢｜輸入名字看全台排名、人數與年代變化｜取個好名 NameChop">
+<meta property="og:description" content="輸入名字，查它是不是菜市場名：全國男生、女生前 100 名的名次與人數，105、107、112 年版的名次變化，以及進過哪些出生年代的前 10 名，也能看全國男生、女生最常見的前 100 個名字排行。資料來自內政部《全國姓名統計分析》。">
+<meta property="og:image" content="../assets/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="菜市場名查詢｜輸入名字看全台排名、人數與年代變化｜取個好名 NameChop">
+<meta name="twitter:description" content="輸入名字，查它是不是菜市場名：全國男生、女生前 100 名的名次與人數，105、107、112 年版的名次變化，以及進過哪些出生年代的前 10 名，也能看全國男生、女生最常見的前 100 個名字排行。資料來自內政部《全國姓名統計分析》。">
+<meta name="twitter:image" content="../assets/og-image.png">
+
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+<!-- SHARED:HEADER:START -->
+<header class="site-header">
+  <div class="container">
+    <a href="/" class="site-logo">
+      <span class="seal-mark">名</span>
+      <span>取個好名 NameChop</span>
+    </a>
+    <nav class="site-nav">
+      <a href="/baby-name/">寶寶取名</a>
+      <a href="/novel-name/">小說角色取名</a>
+      <a href="/english-name/">英文名字產生器</a>
+      <a href="/common-name/">菜市場名查詢</a>
+      <a href="/articles/">文章精選</a>
+      <a href="/faq">FAQ</a>
+    </nav>
+  </div>
+</header>
+<!-- SHARED:HEADER:END -->
+
+<main class="container form-page cn-page">
+  <nav class="breadcrumb">
+    <a href="/">首頁</a> ＞ 菜市場名查詢
+  </nav>
+
+  <h1>菜市場名查詢</h1>
+  <p class="form-intro">輸入名字，看它在全國男生、女生前 100 名排第幾、有多少人，以及在哪些出生年代最流行。資料來自內政部《全國姓名統計分析》。</p>
+
+  <div class="form-card cn-form-card">
+    <form id="cn-form" novalidate>
+      <div class="cn-input-row">
+        <div class="cn-field cn-field-surname">
+          <label class="field-label cn-option-label" for="cn-surname">姓氏（選填）</label>
+          <input type="text" id="cn-surname" class="cn-input" placeholder="陳" autocomplete="off" enterkeyhint="search" aria-describedby="cn-input-hint cn-surname-error">
+        </div>
+        <div class="cn-field cn-field-given">
+          <label class="field-label cn-option-label" for="cn-input">名字</label>
+          <input type="text" id="cn-input" class="cn-input" placeholder="例如：怡君" autocomplete="off" enterkeyhint="search" aria-describedby="cn-input-hint cn-input-error">
+        </div>
+        <button type="submit" id="cn-submit" class="btn btn-seal">查詢</button>
+      </div>
+      <p class="field-hint" id="cn-input-hint">名字填 1 到 3 個中文字。姓氏可以不填，填了會另外查同姓同名前 100 名。</p>
+      <p class="cn-error" id="cn-surname-error" role="alert" hidden></p>
+      <p class="cn-error" id="cn-input-error" role="alert" hidden></p>
+
+      <div class="cn-options">
+        <div class="cn-option">
+          <span class="field-label cn-option-label" id="cn-gender-label">性別</span>
+          <div class="option-row" id="cn-gender-row" role="group" aria-labelledby="cn-gender-label">
+            <button type="button" class="option-btn active" data-value="any" aria-pressed="true">不限</button>
+            <button type="button" class="option-btn" data-value="m" aria-pressed="false">男</button>
+            <button type="button" class="option-btn" data-value="f" aria-pressed="false">女</button>
+          </div>
+        </div>
+        <div class="cn-option">
+          <label class="field-label cn-option-label" for="cn-edition">資料版本</label>
+          <select id="cn-edition" class="cn-edition">
+            <option value="112" selected>112 年版（最新）</option>
+            <option value="107">107 年版</option>
+            <option value="105">105 年版</option>
+          </select>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <p class="cn-loading" id="cn-loading" role="status" hidden>資料載入中…</p>
+
+  <section id="cn-result" class="cn-result" hidden>
+    <div class="result-toolbar">
+      <h2 id="cn-result-title" tabindex="-1">查詢結果</h2>
+      <div class="cn-toolbar-actions">
+        <button type="button" id="btn-edit-form" class="btn btn-secondary btn-small">修改條件</button>
+        <button type="button" id="cn-share" class="btn btn-secondary btn-small">分享查詢結果</button>
+      </div>
+    </div>
+    <p class="cn-split" id="cn-split" hidden></p>
+    <div id="cn-cards"></div>
+    <div class="cn-result-source" id="cn-result-source"></div>
+    <div class="tool-crosslinks cn-result-links">
+      <h3>你可能也需要…</h3>
+      <ul class="tool-crosslinks-list">
+        <li><a href="/baby-name/">寶寶取名</a>：想避開菜市場名，從寓意找名字</li>
+        <li><a href="/articles/caishichang-ming">菜市場名：看見一整個時代的記憶</a>：各年代的熱門名字從哪裡來</li>
+      </ul>
+    </div>
+    <div class="ad-slot"><!-- 廣告版位：查詢結果下方，手動廣告單元，實際廣告碼待 AdSense 帳號核准後補上（見設計文件第八節） --><img src="../assets/ad-placeholder.png" alt="廣告版位" style="max-width:100%;height:auto;"></div>
+  </section>
+
+  <section class="article-body cn-ranking" id="cn-ranking">
+    <h2>菜市場名排行：男生、女生前 100 名</h2>
+    <p>全國最多人用的名字（不含姓），依民國 112 年的統計。點名字就能看它的查詢結果。</p>
+<!-- CN:RANKING:START -->
+<div class="cn-table-wrap article-rich">
+<table class="cn-rank-table" id="cn-rank-table">
+<caption>112 年版全國常見名字前 100 名（資料基準日民國112年6月30日，不含姓）</caption>
+<thead><tr><th scope="col">名次</th><th scope="col">男生名字</th><th scope="col" class="cn-num">人數</th><th scope="col">女生名字</th><th scope="col" class="cn-num">人數</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><button type="button" class="cn-name-btn" data-name="家豪" data-gender="m">家豪</button></td><td class="cn-num">14,038</td><td><button type="button" class="cn-name-btn" data-name="淑芬" data-gender="f">淑芬</button></td><td class="cn-num">31,879</td></tr>
+<tr><td>2</td><td><button type="button" class="cn-name-btn" data-name="志明" data-gender="m">志明</button></td><td class="cn-num">12,719</td><td><button type="button" class="cn-name-btn" data-name="淑惠" data-gender="f">淑惠</button></td><td class="cn-num">30,420</td></tr>
+<tr><td>3</td><td><button type="button" class="cn-name-btn" data-name="建宏" data-gender="m">建宏</button></td><td class="cn-num">12,196</td><td><button type="button" class="cn-name-btn" data-name="美玲" data-gender="f">美玲</button></td><td class="cn-num">27,487</td></tr>
+<tr><td>4</td><td><button type="button" class="cn-name-btn" data-name="俊傑" data-gender="m">俊傑</button></td><td class="cn-num">12,187</td><td><button type="button" class="cn-name-btn" data-name="麗華" data-gender="f">麗華</button></td><td class="cn-num">25,624</td></tr>
+<tr><td>5</td><td><button type="button" class="cn-name-btn" data-name="俊宏" data-gender="m">俊宏</button></td><td class="cn-num">11,189</td><td><button type="button" class="cn-name-btn" data-name="美惠" data-gender="f">美惠</button></td><td class="cn-num">25,015</td></tr>
+<tr><td>6</td><td><button type="button" class="cn-name-btn" data-name="志豪" data-gender="m">志豪</button></td><td class="cn-num">10,676</td><td><button type="button" class="cn-name-btn" data-name="淑貞" data-gender="f">淑貞</button></td><td class="cn-num">23,904</td></tr>
+<tr><td>7</td><td><button type="button" class="cn-name-btn" data-name="志偉" data-gender="m">志偉</button></td><td class="cn-num">10,563</td><td><button type="button" class="cn-name-btn" data-name="雅婷" data-gender="f">雅婷</button></td><td class="cn-num">23,407</td></tr>
+<tr><td>8</td><td><button type="button" class="cn-name-btn" data-name="承翰" data-gender="m">承翰</button></td><td class="cn-num">9,726</td><td><button type="button" class="cn-name-btn" data-name="秀英" data-gender="f">秀英</button></td><td class="cn-num">23,020</td></tr>
+<tr><td>9</td><td><button type="button" class="cn-name-btn" data-name="冠宇" data-gender="m">冠宇</button></td><td class="cn-num">9,655</td><td><button type="button" class="cn-name-btn" data-name="淑娟" data-gender="f">淑娟</button></td><td class="cn-num">22,828</td></tr>
+<tr><td>10</td><td><button type="button" class="cn-name-btn" data-name="志強" data-gender="m">志強</button></td><td class="cn-num">9,101</td><td><button type="button" class="cn-name-btn" data-name="秀琴" data-gender="f">秀琴</button></td><td class="cn-num">22,266</td></tr>
+<tr><td>11</td><td><button type="button" class="cn-name-btn" data-name="宗翰" data-gender="m">宗翰</button></td><td class="cn-num">9,021</td><td><button type="button" class="cn-name-btn" data-name="秀美" data-gender="f">秀美</button></td><td class="cn-num">21,426</td></tr>
+<tr><td>12</td><td><button type="button" class="cn-name-btn" data-name="志宏" data-gender="m">志宏</button></td><td class="cn-num">8,960</td><td><button type="button" class="cn-name-btn" data-name="美華" data-gender="f">美華</button></td><td class="cn-num">20,843</td></tr>
+<tr><td>13</td><td><button type="button" class="cn-name-btn" data-name="冠廷" data-gender="m">冠廷</button></td><td class="cn-num">8,915</td><td><button type="button" class="cn-name-btn" data-name="怡君" data-gender="f">怡君</button></td><td class="cn-num">20,185</td></tr>
+<tr><td>14</td><td><button type="button" class="cn-name-btn" data-name="志成" data-gender="m">志成</button></td><td class="cn-num">8,903</td><td><button type="button" class="cn-name-btn" data-name="淑華" data-gender="f">淑華</button></td><td class="cn-num">20,178</td></tr>
+<tr><td>15</td><td><button type="button" class="cn-name-btn" data-name="文雄" data-gender="m">文雄</button></td><td class="cn-num">8,678</td><td><button type="button" class="cn-name-btn" data-name="美玉" data-gender="f">美玉</button></td><td class="cn-num">20,011</td></tr>
+<tr><td>16</td><td><button type="button" class="cn-name-btn" data-name="承恩" data-gender="m">承恩</button></td><td class="cn-num">8,631</td><td><button type="button" class="cn-name-btn" data-name="雅惠" data-gender="f">雅惠</button></td><td class="cn-num">19,012</td></tr>
+<tr><td>17</td><td><button type="button" class="cn-name-btn" data-name="金龍" data-gender="m">金龍</button></td><td class="cn-num">8,426</td><td><button type="button" class="cn-name-btn" data-name="秀蘭" data-gender="f">秀蘭</button></td><td class="cn-num">18,207</td></tr>
+<tr><td>18</td><td><button type="button" class="cn-name-btn" data-name="文彬" data-gender="m">文彬</button></td><td class="cn-num">8,005</td><td><button type="button" class="cn-name-btn" data-name="淑美" data-gender="f">淑美</button></td><td class="cn-num">18,055</td></tr>
+<tr><td>19</td><td><button type="button" class="cn-name-btn" data-name="正雄" data-gender="m">正雄</button></td><td class="cn-num">7,971</td><td><button type="button" class="cn-name-btn" data-name="秀鳳" data-gender="f">秀鳳</button></td><td class="cn-num">17,808</td></tr>
+<tr><td>20</td><td><button type="button" class="cn-name-btn" data-name="明輝" data-gender="m">明輝</button></td><td class="cn-num">7,890</td><td><button type="button" class="cn-name-btn" data-name="美珠" data-gender="f">美珠</button></td><td class="cn-num">17,520</td></tr>
+<tr><td>21</td><td><button type="button" class="cn-name-btn" data-name="柏翰" data-gender="m">柏翰</button></td><td class="cn-num">7,662</td><td><button type="button" class="cn-name-btn" data-name="麗珠" data-gender="f">麗珠</button></td><td class="cn-num">17,097</td></tr>
+<tr><td>22</td><td><button type="button" class="cn-name-btn" data-name="彥廷" data-gender="m">彥廷</button></td><td class="cn-num">7,598</td><td><button type="button" class="cn-name-btn" data-name="麗娟" data-gender="f">麗娟</button></td><td class="cn-num">16,792</td></tr>
+<tr><td>23</td><td><button type="button" class="cn-name-btn" data-name="明德" data-gender="m">明德</button></td><td class="cn-num">7,417</td><td><button type="button" class="cn-name-btn" data-name="淑玲" data-gender="f">淑玲</button></td><td class="cn-num">16,542</td></tr>
+<tr><td>24</td><td><button type="button" class="cn-name-btn" data-name="文龍" data-gender="m">文龍</button></td><td class="cn-num">7,273</td><td><button type="button" class="cn-name-btn" data-name="美雲" data-gender="f">美雲</button></td><td class="cn-num">16,424</td></tr>
+<tr><td>25</td><td><button type="button" class="cn-name-btn" data-name="俊賢" data-gender="m">俊賢</button></td><td class="cn-num">7,236</td><td><button type="button" class="cn-name-btn" data-name="雅雯" data-gender="f">雅雯</button></td><td class="cn-num">16,195</td></tr>
+<tr><td>26</td><td><button type="button" class="cn-name-btn" data-name="志忠" data-gender="m">志忠</button></td><td class="cn-num">6,967</td><td><button type="button" class="cn-name-btn" data-name="雅玲" data-gender="f">雅玲</button></td><td class="cn-num">15,204</td></tr>
+<tr><td>27</td><td><button type="button" class="cn-name-btn" data-name="國華" data-gender="m">國華</button></td><td class="cn-num">6,642</td><td><button type="button" class="cn-name-btn" data-name="美麗" data-gender="f">美麗</button></td><td class="cn-num">14,594</td></tr>
+<tr><td>28</td><td><button type="button" class="cn-name-btn" data-name="信宏" data-gender="m">信宏</button></td><td class="cn-num">6,610</td><td><button type="button" class="cn-name-btn" data-name="玉蘭" data-gender="f">玉蘭</button></td><td class="cn-num">14,506</td></tr>
+<tr><td>29</td><td><button type="button" class="cn-name-btn" data-name="家銘" data-gender="m">家銘</button></td><td class="cn-num">6,590</td><td><button type="button" class="cn-name-btn" data-name="月娥" data-gender="f">月娥</button></td><td class="cn-num">13,961</td></tr>
+<tr><td>30</td><td><button type="button" class="cn-name-btn" data-name="俊雄" data-gender="m">俊雄</button></td><td class="cn-num">6,581</td><td><button type="button" class="cn-name-btn" data-name="麗卿" data-gender="f">麗卿</button></td><td class="cn-num">13,873</td></tr>
+<tr class="cn-rank-more"><td>31</td><td><button type="button" class="cn-name-btn" data-name="宇翔" data-gender="m">宇翔</button></td><td class="cn-num">6,155</td><td><button type="button" class="cn-name-btn" data-name="惠美" data-gender="f">惠美</button></td><td class="cn-num">13,859</td></tr>
+<tr class="cn-rank-more"><td>32</td><td><button type="button" class="cn-name-btn" data-name="建成" data-gender="m">建成</button></td><td class="cn-num">6,100</td><td><button type="button" class="cn-name-btn" data-name="麗美" data-gender="f">麗美</button></td><td class="cn-num">13,570</td></tr>
+<tr class="cn-rank-more"><td>33</td><td><button type="button" class="cn-name-btn" data-name="冠霖" data-gender="m">冠霖</button></td><td class="cn-num">5,989</td><td><button type="button" class="cn-name-btn" data-name="秀珠" data-gender="f">秀珠</button></td><td class="cn-num">12,950</td></tr>
+<tr class="cn-rank-more"><td>34</td><td><button type="button" class="cn-name-btn" data-name="志銘" data-gender="m">志銘</button></td><td class="cn-num">5,840</td><td><button type="button" class="cn-name-btn" data-name="淑珍" data-gender="f">淑珍</button></td><td class="cn-num">12,818</td></tr>
+<tr class="cn-rank-more"><td>35</td><td><button type="button" class="cn-name-btn" data-name="志雄" data-gender="m">志雄</button></td><td class="cn-num">5,619</td><td><button type="button" class="cn-name-btn" data-name="欣怡" data-gender="f">欣怡</button></td><td class="cn-num">12,776</td></tr>
+<tr class="cn-rank-more"><td>36</td><td><button type="button" class="cn-name-btn" data-name="進財" data-gender="m">進財</button></td><td class="cn-num">5,518</td><td><button type="button" class="cn-name-btn" data-name="素貞" data-gender="f">素貞</button></td><td class="cn-num">12,664</td></tr>
+<tr class="cn-rank-more"><td>37</td><td><button type="button" class="cn-name-btn" data-name="明哲" data-gender="m">明哲</button></td><td class="cn-num">5,479</td><td><button type="button" class="cn-name-btn" data-name="秀珍" data-gender="f">秀珍</button></td><td class="cn-num">12,501</td></tr>
+<tr class="cn-rank-more"><td>38</td><td><button type="button" class="cn-name-btn" data-name="榮華" data-gender="m">榮華</button></td><td class="cn-num">5,421</td><td><button type="button" class="cn-name-btn" data-name="素珍" data-gender="f">素珍</button></td><td class="cn-num">12,315</td></tr>
+<tr class="cn-rank-more"><td>39</td><td><button type="button" class="cn-name-btn" data-name="柏宇" data-gender="m">柏宇</button></td><td class="cn-num">5,392</td><td><button type="button" class="cn-name-btn" data-name="惠玲" data-gender="f">惠玲</button></td><td class="cn-num">12,264</td></tr>
+<tr class="cn-rank-more"><td>40</td><td><button type="button" class="cn-name-btn" data-name="志鴻" data-gender="m">志鴻</button></td><td class="cn-num">5,355</td><td><button type="button" class="cn-name-btn" data-name="玉梅" data-gender="f">玉梅</button></td><td class="cn-num">12,177</td></tr>
+<tr class="cn-rank-more"><td>41</td><td><button type="button" class="cn-name-btn" data-name="志賢" data-gender="m">志賢</button></td><td class="cn-num">5,262</td><td><button type="button" class="cn-name-btn" data-name="玉英" data-gender="f">玉英</button></td><td class="cn-num">12,175</td></tr>
+<tr class="cn-rank-more"><td>42</td><td><button type="button" class="cn-name-btn" data-name="俊良" data-gender="m">俊良</button></td><td class="cn-num">5,261</td><td><button type="button" class="cn-name-btn" data-name="淑慧" data-gender="f">淑慧</button></td><td class="cn-num">12,106</td></tr>
+<tr class="cn-rank-more"><td>43</td><td><button type="button" class="cn-name-btn" data-name="建華" data-gender="m">建華</button></td><td class="cn-num">5,248</td><td><button type="button" class="cn-name-btn" data-name="秀玲" data-gender="f">秀玲</button></td><td class="cn-num">11,853</td></tr>
+<tr class="cn-rank-more"><td>44</td><td><button type="button" class="cn-name-btn" data-name="家瑋" data-gender="m">家瑋</button></td><td class="cn-num">5,246</td><td><button type="button" class="cn-name-btn" data-name="明珠" data-gender="f">明珠</button></td><td class="cn-num">11,745</td></tr>
+<tr class="cn-rank-more"><td>45</td><td><button type="button" class="cn-name-btn" data-name="家榮" data-gender="m">家榮</button></td><td class="cn-num">5,245</td><td><button type="button" class="cn-name-btn" data-name="秋香" data-gender="f">秋香</button></td><td class="cn-num">11,736</td></tr>
+<tr class="cn-rank-more"><td>46</td><td><button type="button" class="cn-name-btn" data-name="文祥" data-gender="m">文祥</button></td><td class="cn-num">5,229</td><td><button type="button" class="cn-name-btn" data-name="秀玉" data-gender="f">秀玉</button></td><td class="cn-num">11,639</td></tr>
+<tr class="cn-rank-more"><td>47</td><td><button type="button" class="cn-name-btn" data-name="建志" data-gender="m">建志</button></td><td class="cn-num">5,139</td><td><button type="button" class="cn-name-btn" data-name="麗雲" data-gender="f">麗雲</button></td><td class="cn-num">11,580</td></tr>
+<tr class="cn-rank-more"><td>48</td><td><button type="button" class="cn-name-btn" data-name="文正" data-gender="m">文正</button></td><td class="cn-num">5,134</td><td><button type="button" class="cn-name-btn" data-name="秀梅" data-gender="f">秀梅</button></td><td class="cn-num">11,572</td></tr>
+<tr class="cn-rank-more"><td>49</td><td><button type="button" class="cn-name-btn" data-name="文忠" data-gender="m">文忠</button></td><td class="cn-num">5,126</td><td><button type="button" class="cn-name-btn" data-name="麗玉" data-gender="f">麗玉</button></td><td class="cn-num">11,285</td></tr>
+<tr class="cn-rank-more"><td>50</td><td><button type="button" class="cn-name-btn" data-name="凱翔" data-gender="m">凱翔</button></td><td class="cn-num">5,098</td><td><button type="button" class="cn-name-btn" data-name="寶珠" data-gender="f">寶珠</button></td><td class="cn-num">10,806</td></tr>
+<tr class="cn-rank-more"><td>51</td><td><button type="button" class="cn-name-btn" data-name="家宏" data-gender="m">家宏</button></td><td class="cn-num">5,085</td><td><button type="button" class="cn-name-btn" data-name="怡婷" data-gender="f">怡婷</button></td><td class="cn-num">10,611</td></tr>
+<tr class="cn-rank-more"><td>52</td><td><button type="button" class="cn-name-btn" data-name="國雄" data-gender="m">國雄</button></td><td class="cn-num">5,080</td><td><button type="button" class="cn-name-btn" data-name="麗玲" data-gender="f">麗玲</button></td><td class="cn-num">10,547</td></tr>
+<tr class="cn-rank-more"><td>53</td><td><button type="button" class="cn-name-btn" data-name="明宏" data-gender="m">明宏</button></td><td class="cn-num">5,072</td><td><button type="button" class="cn-name-btn" data-name="宜蓁" data-gender="f">宜蓁</button></td><td class="cn-num">10,413</td></tr>
+<tr class="cn-rank-more"><td>54</td><td><button type="button" class="cn-name-btn" data-name="文賢" data-gender="m">文賢</button></td><td class="cn-num">5,062</td><td><button type="button" class="cn-name-btn" data-name="月英" data-gender="f">月英</button></td><td class="cn-num">10,286</td></tr>
+<tr class="cn-rank-more"><td>55</td><td><button type="button" class="cn-name-btn" data-name="世昌" data-gender="m">世昌</button></td><td class="cn-num">5,044</td><td><button type="button" class="cn-name-btn" data-name="淑芳" data-gender="f">淑芳</button></td><td class="cn-num">10,078</td></tr>
+<tr class="cn-rank-more"><td>56</td><td><button type="button" class="cn-name-btn" data-name="哲瑋" data-gender="m">哲瑋</button></td><td class="cn-num">5,032</td><td><button type="button" class="cn-name-btn" data-name="玉玲" data-gender="f">玉玲</button></td><td class="cn-num">10,027</td></tr>
+<tr class="cn-rank-more"><td>57</td><td><button type="button" class="cn-name-btn" data-name="文傑" data-gender="m">文傑</button></td><td class="cn-num">4,904</td><td><button type="button" class="cn-name-btn" data-name="秀雲" data-gender="f">秀雲</button></td><td class="cn-num">10,000</td></tr>
+<tr class="cn-rank-more"><td>58</td><td><button type="button" class="cn-name-btn" data-name="正義" data-gender="m">正義</button></td><td class="cn-num">4,889</td><td><button type="button" class="cn-name-btn" data-name="慧玲" data-gender="f">慧玲</button></td><td class="cn-num">9,854</td></tr>
+<tr class="cn-rank-more"><td>59</td><td><button type="button" class="cn-name-btn" data-name="武雄" data-gender="m">武雄</button></td><td class="cn-num">4,847</td><td><button type="button" class="cn-name-btn" data-name="春美" data-gender="f">春美</button></td><td class="cn-num">9,808</td></tr>
+<tr class="cn-rank-more"><td>60</td><td><button type="button" class="cn-name-btn" data-name="建興" data-gender="m">建興</button></td><td class="cn-num">4,838</td><td><button type="button" class="cn-name-btn" data-name="碧霞" data-gender="f">碧霞</button></td><td class="cn-num">9,769</td></tr>
+<tr class="cn-rank-more"><td>61</td><td><button type="button" class="cn-name-btn" data-name="志文" data-gender="m">志文</button></td><td class="cn-num">4,805</td><td><button type="button" class="cn-name-btn" data-name="麗香" data-gender="f">麗香</button></td><td class="cn-num">9,731</td></tr>
+<tr class="cn-rank-more"><td>62</td><td><button type="button" class="cn-name-btn" data-name="嘉宏" data-gender="m">嘉宏</button></td><td class="cn-num">4,782</td><td><button type="button" class="cn-name-btn" data-name="美鳳" data-gender="f">美鳳</button></td><td class="cn-num">9,640</td></tr>
+<tr class="cn-rank-more"><td>63</td><td><button type="button" class="cn-name-btn" data-name="文章" data-gender="m">文章</button></td><td class="cn-num">4,722</td><td><button type="button" class="cn-name-btn" data-name="美珍" data-gender="f">美珍</button></td><td class="cn-num">9,631</td></tr>
+<tr class="cn-rank-more"><td>64</td><td><button type="button" class="cn-name-btn" data-name="明宗" data-gender="m">明宗</button></td><td class="cn-num">4,717</td><td><button type="button" class="cn-name-btn" data-name="美英" data-gender="f">美英</button></td><td class="cn-num">9,622</td></tr>
+<tr class="cn-rank-more"><td>65</td><td><button type="button" class="cn-name-btn" data-name="宇軒" data-gender="m">宇軒</button></td><td class="cn-num">4,708</td><td><button type="button" class="cn-name-btn" data-name="碧珠" data-gender="f">碧珠</button></td><td class="cn-num">9,612</td></tr>
+<tr class="cn-rank-more"><td>66</td><td><button type="button" class="cn-name-btn" data-name="進興" data-gender="m">進興</button></td><td class="cn-num">4,696</td><td><button type="button" class="cn-name-btn" data-name="碧雲" data-gender="f">碧雲</button></td><td class="cn-num">9,499</td></tr>
+<tr class="cn-rank-more"><td>67</td><td><button type="button" class="cn-name-btn" data-name="俊豪" data-gender="m">俊豪</button></td><td class="cn-num">4,673</td><td><button type="button" class="cn-name-btn" data-name="佳蓉" data-gender="f">佳蓉</button></td><td class="cn-num">9,489</td></tr>
+<tr class="cn-rank-more"><td>68</td><td><button type="button" class="cn-name-btn" data-name="俊廷" data-gender="m">俊廷</button></td><td class="cn-num">4,649</td><td><button type="button" class="cn-name-btn" data-name="美蘭" data-gender="f">美蘭</button></td><td class="cn-num">9,315</td></tr>
+<tr class="cn-rank-more"><td>69</td><td><button type="button" class="cn-name-btn" data-name="冠宏" data-gender="m">冠宏</button></td><td class="cn-num">4,634</td><td><button type="button" class="cn-name-btn" data-name="秀娟" data-gender="f">秀娟</button></td><td class="cn-num">9,245</td></tr>
+<tr class="cn-rank-more"><td>70</td><td><button type="button" class="cn-name-btn" data-name="仁傑" data-gender="m">仁傑</button></td><td class="cn-num">4,610</td><td><button type="button" class="cn-name-btn" data-name="美娟" data-gender="f">美娟</button></td><td class="cn-num">9,095</td></tr>
+<tr class="cn-rank-more"><td>71</td><td><button type="button" class="cn-name-btn" data-name="威廷" data-gender="m">威廷</button></td><td class="cn-num">4,589</td><td><button type="button" class="cn-name-btn" data-name="淑敏" data-gender="f">淑敏</button></td><td class="cn-num">9,090</td></tr>
+<tr class="cn-rank-more"><td>72</td><td><button type="button" class="cn-name-btn" data-name="哲維" data-gender="m">哲維</button></td><td class="cn-num">4,583</td><td><button type="button" class="cn-name-btn" data-name="玉珍" data-gender="f">玉珍</button></td><td class="cn-num">9,079</td></tr>
+<tr class="cn-rank-more"><td>73</td><td><button type="button" class="cn-name-btn" data-name="宗霖" data-gender="m">宗霖</button></td><td class="cn-num">4,559</td><td><button type="button" class="cn-name-btn" data-name="淑卿" data-gender="f">淑卿</button></td><td class="cn-num">8,876</td></tr>
+<tr class="cn-rank-more"><td>74</td><td><button type="button" class="cn-name-btn" data-name="文欽" data-gender="m">文欽</button></td><td class="cn-num">4,512</td><td><button type="button" class="cn-name-btn" data-name="美慧" data-gender="f">美慧</button></td><td class="cn-num">8,840</td></tr>
+<tr class="cn-rank-more"><td>75</td><td><button type="button" class="cn-name-btn" data-name="博文" data-gender="m">博文</button></td><td class="cn-num">4,511</td><td><button type="button" class="cn-name-btn" data-name="靜宜" data-gender="f">靜宜</button></td><td class="cn-num">8,827</td></tr>
+<tr class="cn-rank-more"><td>76</td><td><button type="button" class="cn-name-btn" data-name="俊男" data-gender="m">俊男</button></td><td class="cn-num">4,481</td><td><button type="button" class="cn-name-btn" data-name="素珠" data-gender="f">素珠</button></td><td class="cn-num">8,812</td></tr>
+<tr class="cn-rank-more"><td>77</td><td><button type="button" class="cn-name-btn" data-name="宗憲" data-gender="m">宗憲</button></td><td class="cn-num">4,480</td><td><button type="button" class="cn-name-btn" data-name="雅慧" data-gender="f">雅慧</button></td><td class="cn-num">8,693</td></tr>
+<tr class="cn-rank-more"><td>78</td><td><button type="button" class="cn-name-btn" data-name="子豪" data-gender="m">子豪</button></td><td class="cn-num">4,472</td><td><button type="button" class="cn-name-btn" data-name="靜怡" data-gender="f">靜怡</button></td><td class="cn-num">8,682</td></tr>
+<tr class="cn-rank-more"><td>79</td><td><button type="button" class="cn-name-btn" data-name="俊宇" data-gender="m">俊宇</button></td><td class="cn-num">4,450</td><td><button type="button" class="cn-name-btn" data-name="玉美" data-gender="f">玉美</button></td><td class="cn-num">8,646</td></tr>
+<tr class="cn-rank-more"><td>80</td><td><button type="button" class="cn-name-btn" data-name="勝雄" data-gender="m">勝雄</button></td><td class="cn-num">4,438</td><td><button type="button" class="cn-name-btn" data-name="雅萍" data-gender="f">雅萍</button></td><td class="cn-num">8,559</td></tr>
+<tr class="cn-rank-more"><td>81</td><td><button type="button" class="cn-name-btn" data-name="柏諺" data-gender="m">柏諺</button></td><td class="cn-num">4,410</td><td><button type="button" class="cn-name-btn" data-name="素卿" data-gender="f">素卿</button></td><td class="cn-num">8,491</td></tr>
+<tr class="cn-rank-more"><td>82</td><td><button type="button" class="cn-name-btn" data-name="建良" data-gender="m">建良</button></td><td class="cn-num">4,401</td><td><button type="button" class="cn-name-btn" data-name="素琴" data-gender="f">素琴</button></td><td class="cn-num">8,442</td></tr>
+<tr class="cn-rank-more"><td>83</td><td><button type="button" class="cn-name-btn" data-name="俊明" data-gender="m">俊明</button></td><td class="cn-num">4,376</td><td><button type="button" class="cn-name-btn" data-name="秀枝" data-gender="f">秀枝</button></td><td class="cn-num">8,421</td></tr>
+<tr class="cn-rank-more"><td>84</td><td><button type="button" class="cn-name-btn" data-name="俊銘" data-gender="m">俊銘</button></td><td class="cn-num">4,359</td><td><button type="button" class="cn-name-btn" data-name="金蓮" data-gender="f">金蓮</button></td><td class="cn-num">8,417</td></tr>
+<tr class="cn-rank-more"><td>85</td><td><button type="button" class="cn-name-btn" data-name="世明" data-gender="m">世明</button></td><td class="cn-num">4,353</td><td><button type="button" class="cn-name-btn" data-name="秋月" data-gender="f">秋月</button></td><td class="cn-num">8,370</td></tr>
+<tr class="cn-rank-more"><td>86</td><td><button type="button" class="cn-name-btn" data-name="義雄" data-gender="m">義雄</button></td><td class="cn-num">4,352</td><td><button type="button" class="cn-name-btn" data-name="麗雪" data-gender="f">麗雪</button></td><td class="cn-num">8,360</td></tr>
+<tr class="cn-rank-more"><td>87</td><td><button type="button" class="cn-name-btn" data-name="建銘" data-gender="m">建銘</button></td><td class="cn-num">4,323</td><td><button type="button" class="cn-name-btn" data-name="惠珍" data-gender="f">惠珍</button></td><td class="cn-num">8,342</td></tr>
+<tr class="cn-rank-more"><td>88</td><td><button type="button" class="cn-name-btn" data-name="永昌" data-gender="m">永昌</button></td><td class="cn-num">4,310</td><td><button type="button" class="cn-name-btn" data-name="心怡" data-gender="f">心怡</button></td><td class="cn-num">8,312</td></tr>
+<tr class="cn-rank-more"><td>89</td><td><button type="button" class="cn-name-btn" data-name="文華" data-gender="m">文華</button></td><td class="cn-num">4,305</td><td><button type="button" class="cn-name-btn" data-name="佳玲" data-gender="f">佳玲</button></td><td class="cn-num">8,307</td></tr>
+<tr class="cn-rank-more"><td>90</td><td><button type="button" class="cn-name-btn" data-name="子翔" data-gender="m">子翔</button></td><td class="cn-num">4,298</td><td><button type="button" class="cn-name-btn" data-name="鈺婷" data-gender="f">鈺婷</button></td><td class="cn-num">8,251</td></tr>
+<tr class="cn-rank-more"><td>91</td><td><button type="button" class="cn-name-btn" data-name="柏宏" data-gender="m">柏宏</button></td><td class="cn-num">4,230</td><td><button type="button" class="cn-name-btn" data-name="詩涵" data-gender="f">詩涵</button></td><td class="cn-num">8,221</td></tr>
+<tr class="cn-rank-more"><td>92</td><td><button type="button" class="cn-name-btn" data-name="政宏" data-gender="m">政宏</button></td><td class="cn-num">4,222</td><td><button type="button" class="cn-name-btn" data-name="秀霞" data-gender="f">秀霞</button></td><td class="cn-num">8,221</td></tr>
+<tr class="cn-rank-more"><td>93</td><td><button type="button" class="cn-name-btn" data-name="進發" data-gender="m">進發</button></td><td class="cn-num">4,209</td><td><button type="button" class="cn-name-btn" data-name="秀華" data-gender="f">秀華</button></td><td class="cn-num">8,142</td></tr>
+<tr class="cn-rank-more"><td>94</td><td><button type="button" class="cn-name-btn" data-name="柏霖" data-gender="m">柏霖</button></td><td class="cn-num">4,206</td><td><button type="button" class="cn-name-btn" data-name="麗琴" data-gender="f">麗琴</button></td><td class="cn-num">8,104</td></tr>
+<tr class="cn-rank-more"><td>95</td><td><button type="button" class="cn-name-btn" data-name="建中" data-gender="m">建中</button></td><td class="cn-num">4,199</td><td><button type="button" class="cn-name-btn" data-name="金鳳" data-gender="f">金鳳</button></td><td class="cn-num">8,050</td></tr>
+<tr class="cn-rank-more"><td>96</td><td><button type="button" class="cn-name-btn" data-name="國榮" data-gender="m">國榮</button></td><td class="cn-num">4,192</td><td><button type="button" class="cn-name-btn" data-name="麗珍" data-gender="f">麗珍</button></td><td class="cn-num">8,041</td></tr>
+<tr class="cn-rank-more"><td>97</td><td><button type="button" class="cn-name-btn" data-name="志誠" data-gender="m">志誠</button></td><td class="cn-num">4,130</td><td><button type="button" class="cn-name-btn" data-name="玉鳳" data-gender="f">玉鳳</button></td><td class="cn-num">8,033</td></tr>
+<tr class="cn-rank-more"><td>98</td><td><button type="button" class="cn-name-btn" data-name="聰明" data-gender="m">聰明</button></td><td class="cn-num">4,122</td><td><button type="button" class="cn-name-btn" data-name="玉琴" data-gender="f">玉琴</button></td><td class="cn-num">8,027</td></tr>
+<tr class="cn-rank-more"><td>99</td><td><button type="button" class="cn-name-btn" data-name="俊佑" data-gender="m">俊佑</button></td><td class="cn-num">4,096</td><td><button type="button" class="cn-name-btn" data-name="秀蓮" data-gender="f">秀蓮</button></td><td class="cn-num">8,004</td></tr>
+<tr class="cn-rank-more"><td>100</td><td><button type="button" class="cn-name-btn" data-name="志遠" data-gender="m">志遠</button></td><td class="cn-num">4,094</td><td><button type="button" class="cn-name-btn" data-name="素蘭" data-gender="f">素蘭</button></td><td class="cn-num">8,002</td></tr>
+</tbody>
+</table>
+</div>
+<!-- CN:RANKING:END -->
+    <button type="button" class="btn btn-secondary btn-small cn-rank-toggle" id="cn-rank-toggle" aria-controls="cn-rank-table" aria-expanded="false">顯示全部 100 名</button>
+    <p class="cn-source">出處：內政部《全國姓名統計分析》112 年版，表五十一「前一百大常見名字排名與人數按性別分」（<a href="https://www.ris.gov.tw/documents/data/5/2/112namestat.pdf" target="_blank" rel="noopener">官方 PDF</a>）。</p>
+  </section>
+
+  <section class="article-body tool-guide">
+    <h2>菜市場名查詢怎麼用</h2>
+    <p>在「名字」欄填 1 到 3 個中文字（例如「怡君」），按「查詢」就好。「姓氏（選填）」可以空著；填上 1 到 2 個字的姓（張簡、歐陽這類複姓整個填進去），會另外查這個全名的同姓同名排行。「台」「臺」視為同一個字。</p>
+    <p>「性別」選「不限」時男生、女生兩邊都查；「資料版本」預設是最新的民國 112 年統計，也能換成 107 年或 105 年。不知道從哪個名字查起，可以點上方排行表裡的名字。</p>
+    <p>按「查詢」後會換成結果畫面。想換名字或條件，按結果標題旁的「修改條件」，或用瀏覽器的上一頁回到這裡，已填的字都會保留。按「分享『怡君』的查詢結果」會複製連結，對方點開會直接看到同樣的結果。</p>
+
+    <h3>查詢結果怎麼看</h3>
+    <p>結果最上面直接回答「這個名字有多常見」：一句結論，加上排名和全國有多少人。有填姓氏時，會先多一段「同名同姓有多少人」。接下來依序是：</p>
+    <ul>
+      <li>「這幾年排名有沒有變」：比較民國 105、107、112 年三次統計的排名，至少兩次進前 100 名才畫折線，點越高排名越前面。</li>
+      <li>「哪個年代出生的人最常取」：只列出這個名字進過前 10 名的出生年代，沒進過就不會出現這段。</li>
+      <li>「更多資訊」：名字裡每個字出現在幾個常見名字裡；有填姓氏、而且這個姓名男女都有人用時，也會列出男女通用姓名的排名。名字完全不在名單裡時，這段會自動展開。</li>
+    </ul>
+    <p>名字不在前 100 名時，結果會寫「不超過 X 人」：官方只公布前 100 名的人數，所以用名單最後一名的人數當上限，實際人數可能更少。這類說明和資料出處，都統一列在結果最下方。查詢在你的瀏覽器裡完成，輸入的名字不會送到伺服器；資料來源、版本差異等問題整理在 <a href="/faq#faq-common-name">FAQ</a> 頁。</p>
+
+    <div class="tool-crosslinks">
+      <h3>你可能也需要…</h3>
+      <ul class="tool-crosslinks-list">
+        <li><a href="/baby-name/">寶寶取名</a>：依寓意取名</li>
+        <li><a href="/novel-name/">小說角色取名</a>：依氣質性格取名</li>
+        <li><a href="/english-name/">英文名字產生器</a>：找發音相近英文名</li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<!-- SHARED:FOOTER:START -->
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-links">
+      <a href="/baby-name/">寶寶取名</a>
+      <a href="/novel-name/">小說角色取名</a>
+      <a href="/english-name/">英文名字產生器</a>
+      <a href="/common-name/">菜市場名查詢</a>
+      <a href="/articles/">文章精選</a>
+      <a href="/faq">FAQ</a>
+      <a href="/privacy">隱私權政策</a>
+      <a href="/contact">聯絡方式</a>
+      <a href="/about">關於</a>
+    </div>
+    <hr class="footer-divider">
+    <p class="footer-tagline">取個好名，一個純粹的取名工具站，不需要註冊、不收集個資。</p>
+    <div class="footer-share">
+      <span class="footer-share-label">分享這個網站</span>
+      <div class="footer-share-icons">
+        <a class="footer-share-btn footer-share-line" href="https://social-plugins.line.me/lineit/share?url=https%3A%2F%2Fgetnamechop.com%2F" target="_blank" rel="noopener" aria-label="分享到 LINE" title="分享到 LINE"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c-5 0-9 3.2-9 7.2 0 3.6 3.2 6.6 7.5 7.1.3.1.7.2.8.5.1.2 0 .6 0 .9l-.1.8c0 .2-.2.9.8.5s5.4-3.2 7.4-5.4c1.3-1.5 1.6-2.9 1.6-4.4 0-4-4-7.2-9-7.2z" fill="currentColor"/><text x="12" y="12.9" text-anchor="middle" font-size="5" font-weight="700" font-family="Arial, sans-serif" class="footer-share-icon-cut">LINE</text></svg></a>
+        <a class="footer-share-btn footer-share-facebook" href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fgetnamechop.com%2F" target="_blank" rel="noopener" aria-label="分享到 Facebook" title="分享到 Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.6 21v-7.6h2.6l.4-3h-3V8.5c0-.9.3-1.5 1.5-1.5h1.6V4.3c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.9v3h2.6V21h3.1z" fill="currentColor"/></svg></a>
+        <a class="footer-share-btn footer-share-x" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fgetnamechop.com%2F&amp;text=%E5%8F%96%E5%80%8B%E5%A5%BD%E5%90%8D%EF%BC%9A%E5%AF%B6%E5%AF%B6%E3%80%81%E5%B0%8F%E8%AA%AA%E8%A7%92%E8%89%B2%E5%92%8C%E8%8B%B1%E6%96%87%E5%90%8D%E5%AD%97%EF%BC%8C%E6%89%BE%E4%B8%80%E5%80%8B%E8%B2%BC%E8%BF%91%E5%BF%83%E6%84%8F%E7%9A%84%E5%90%8D%E5%AD%97" target="_blank" rel="noopener" aria-label="分享到 X" title="分享到 X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4.6l11.4 16h-4.6z" fill="currentColor"/><path d="M19.2 4L4.8 20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></a>
+        <a class="footer-share-btn footer-share-threads" href="https://www.threads.net/intent/post?text=%E5%8F%96%E5%80%8B%E5%A5%BD%E5%90%8D%EF%BC%9A%E5%AF%B6%E5%AF%B6%E3%80%81%E5%B0%8F%E8%AA%AA%E8%A7%92%E8%89%B2%E5%92%8C%E8%8B%B1%E6%96%87%E5%90%8D%E5%AD%97%EF%BC%8C%E6%89%BE%E4%B8%80%E5%80%8B%E8%B2%BC%E8%BF%91%E5%BF%83%E6%84%8F%E7%9A%84%E5%90%8D%E5%AD%97%20https%3A%2F%2Fgetnamechop.com%2F" target="_blank" rel="noopener" aria-label="分享到 Threads" title="分享到 Threads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.2 11.3c-.4-2.2-1.9-3.3-4-3.3-2.3 0-3.8 1.4-3.8 3.4 0 1.8 1.4 3 3.2 3 2.4 0 3.6-1.8 3.6-4.6 0-.4 0-.7-.1-1M16.2 11.3c2.4.8 3.3 2.5 2.8 4.5-.7 2.6-3.3 4.2-6.8 4.2-4.6 0-7.4-3.2-7.4-8s2.8-8 7.4-8c3.5 0 5.9 1.7 6.8 4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></a>
+      </div>
+    </div>
+    <p class="footer-disclaimer">本站提供的命名建議僅供參考。</p>
+    <p class="footer-copyright">&copy; 2026 取個好名 NameChop．由 楚心 ChuXin 製作與維護</p>
+<!-- SHARED:FOOTER:END -->
+  </div>
+</footer>
+
+<script src="../js/shared.js"></script>
+<script src="../js/common-name.js"></script>
+<script src="../js/back-to-top.js" defer></script>
+</body>
+</html>
