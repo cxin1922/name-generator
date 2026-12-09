@@ -284,14 +284,45 @@ p {
   margin: 18px 0;
 }
 
+/* 頁尾連結分兩行：「取名工具」（由 data/tools.json 迴圈產生，新增工具自動出現）與「網站資訊」。
+   每行內橫向排列、用「 · 」分隔，連結數量多或手機變窄時用 flex-wrap 自然換行。 */
 .footer-links {
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.footer-links-row {
+  display: flex;
   flex-wrap: wrap;
-  gap: 8px 20px;
+  align-items: baseline;
+  row-gap: 4px;
+}
+
+/* 小標題刻意比連結小一號、加字距，維持頁尾次要區域的低調層級；跟後面的連結留出間距 */
+.site-footer .footer-links-heading {
+  margin: 0;
+  margin-right: 12px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--color-ink-soft);
+  opacity: 0.75;
 }
 
 .footer-links a {
   color: var(--color-ink-soft);
+}
+
+/* 同一行內的連結用「 · 」橫向串接；分隔符號是 <a> 外的獨立 span（不是 ::before 掛在連結內），
+   這樣 hover 連結的底線規則（a:hover{text-decoration:underline}）才不會連著分隔點一起畫線 */
+.footer-links-sep {
+  opacity: 0.6;
+}
+
+/* 迴圈產生的連結每個前面都帶一個分隔符（樣板引擎沒有 index 判斷），
+   緊接標題的第一個要藏起來，不重複加分隔符 */
+.footer-links-heading + .footer-links-sep {
+  display: none;
 }
 
 /* 版位標記：廣告碼未接入（見設計文件第八/九節，MVP 明確延後），僅保留 HTML 結構供之後串接 */
