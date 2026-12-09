@@ -31,16 +31,35 @@
       <span class="seal-mark">名</span>
       <span>取個好名 NameChop</span>
     </a>
-    <nav class="site-nav">
-      <a href="/baby-name/">寶寶取名</a>
-      <a href="/novel-name/">小說角色取名</a>
-      <a href="/english-name/">英文名字產生器</a>
-      <a href="/common-name/">菜市場名查詢</a>
-      <a href="/articles/">文章精選</a>
-      <a href="/faq">FAQ</a>
+    <nav class="site-nav" aria-label="主要導覽">
+      <div class="nav-dropdown nav-desktop-only">
+        <button type="button" class="nav-dropdown-toggle" id="nav-tools-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="nav-tools-menu">取名工具<span class="nav-dropdown-caret" aria-hidden="true"></span></button>
+        <ul class="nav-dropdown-menu" id="nav-tools-menu" role="menu" aria-labelledby="nav-tools-toggle" hidden>
+          <li role="none"><a role="menuitem" href="/baby-name/">寶寶取名</a></li>
+          <li role="none"><a role="menuitem" href="/novel-name/">小說角色取名</a></li>
+          <li role="none"><a role="menuitem" href="/english-name/">英文名字產生器</a></li>
+          <li role="none"><a role="menuitem" href="/common-name/">菜市場名查詢</a></li>
+        </ul>
+      </div>
+      <a class="nav-desktop-only" href="/articles/">文章精選</a>
+      <a class="nav-desktop-only" href="/faq">FAQ</a>
+      <a class="nav-desktop-only" href="/about">關於</a>
+      <div class="nav-dropdown nav-mobile-menu">
+        <button type="button" class="nav-dropdown-toggle nav-menu-toggle" id="nav-mobile-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="nav-mobile-list">選單<span class="nav-dropdown-caret" aria-hidden="true"></span></button>
+        <ul class="nav-dropdown-menu" id="nav-mobile-list" role="menu" aria-labelledby="nav-mobile-toggle" hidden>
+          <li role="none"><a role="menuitem" href="/baby-name/">寶寶取名</a></li>
+          <li role="none"><a role="menuitem" href="/novel-name/">小說角色取名</a></li>
+          <li role="none"><a role="menuitem" href="/english-name/">英文名字產生器</a></li>
+          <li role="none"><a role="menuitem" href="/common-name/">菜市場名查詢</a></li>
+          <li role="none"><a role="menuitem" href="/articles/">文章精選</a></li>
+          <li role="none"><a role="menuitem" href="/faq">FAQ</a></li>
+          <li role="none"><a role="menuitem" href="/about">關於</a></li>
+        </ul>
+      </div>
     </nav>
   </div>
 </header>
+<script src="/js/site-nav.js" defer></script>
 <!-- SHARED:HEADER:END -->
 
 <main class="container form-page cn-page">
@@ -266,9 +285,9 @@
       <a href="/common-name/">菜市場名查詢</a>
       <a href="/articles/">文章精選</a>
       <a href="/faq">FAQ</a>
-      <a href="/privacy">隱私權政策</a>
-      <a href="/contact">聯絡方式</a>
       <a href="/about">關於</a>
+      <a href="/contact">聯絡方式</a>
+      <a href="/privacy">隱私權政策</a>
     </div>
     <hr class="footer-divider">
     <p class="footer-tagline">取個好名，一個純粹的取名工具站，不需要註冊、不收集個資。</p>

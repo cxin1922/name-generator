@@ -138,6 +138,7 @@ p {
 
 .site-nav {
   display: flex;
+  align-items: center;
   gap: 20px;
 }
 
@@ -148,6 +149,106 @@ p {
 
 .site-nav a:hover {
   color: var(--color-seal);
+}
+
+/* 頁首「取名工具」下拉選單（點擊展開，js/site-nav.js）。選單項目來自 data/tools.json，
+   工具變多只會讓選單變長，不會讓頁首擠成多行。 */
+.nav-dropdown {
+  position: relative;
+}
+
+.nav-dropdown-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.nav-dropdown-toggle:hover,
+.nav-dropdown-toggle[aria-expanded="true"] {
+  color: var(--color-seal);
+}
+
+.nav-dropdown-caret {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  transition: transform 0.15s ease;
+}
+
+.nav-dropdown-toggle[aria-expanded="true"] .nav-dropdown-caret {
+  transform: rotate(180deg);
+}
+
+.nav-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: -14px;
+  z-index: 80;
+  min-width: 168px;
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+  background-color: var(--color-card-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-base);
+  box-shadow: 0 4px 14px rgba(36, 33, 25, 0.08);
+  animation: nav-dropdown-in 0.12s ease-out;
+}
+
+.nav-dropdown-menu[hidden] {
+  display: none;
+}
+
+.site-nav .nav-dropdown-menu a {
+  display: block;
+  padding: 8px 14px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.site-nav .nav-dropdown-menu a:hover,
+.site-nav .nav-dropdown-menu a:focus-visible {
+  background-color: var(--color-bg);
+  color: var(--color-seal);
+  text-decoration: none;
+}
+
+@keyframes nav-dropdown-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 手機版「選單」按鈕：桌面隱藏，max-width:700px 時取代整列導覽（見下方手機版適配）。
+   圓角膠囊外框，配色沿用頁首既有的墨色／朱印色。 */
+.nav-mobile-menu {
+  display: none;
+}
+
+.nav-menu-toggle {
+  padding: 6px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background-color: var(--color-card-bg);
+}
+
+.nav-menu-toggle:hover,
+.nav-menu-toggle[aria-expanded="true"] {
+  border-color: var(--color-seal);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-dropdown-menu { animation: none; }
+  .nav-dropdown-caret { transition: none; }
 }
 
 /* ---------- 頁尾 ---------- */
@@ -1912,21 +2013,35 @@ main h1[tabindex="-1"]:focus {
     grid-template-columns: 1fr;
   }
 
-  .site-header .container {
-    flex-wrap: wrap;
-    row-gap: 8px;
+  /* about 頁「準備好開始了嗎？」CTA 的 4 顆按鈕：原本 flex-wrap 讓每顆按鈕照文字寬度排列，
+     手機寬度換行成兩行後，兩行各自置中但合計寬度不同，左右邊界對不齊、視覺參差。
+     改成 2 欄 grid（跟 .featured-articles-grid 手機版同樣思路，但不共用 class），
+     讓 4 顆按鈕排成對齊的 2x2 格線。桌面版維持原本 flex 單行排列，不受影響。 */
+  .about-cta-actions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
   }
 
-  .site-nav {
-    flex-basis: 100%;
-    gap: 10px 14px;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    font-size: 13px;
+  /* 按鈕在 grid 格子裡自動撐滿寬度，.btn 本身的 inline-flex + justify-content:center
+     讓文字繼續保持置中，padding 不變，視覺不會變形 */
+  .about-cta-actions .btn {
+    width: 100%;
   }
 
-  .site-nav a {
-    font-size: 13px;
+  /* 手機版頁首：logo（左）＋「選單」按鈕（右），整列導覽收進選單的一層平面清單 */
+  .site-nav .nav-desktop-only {
+    display: none;
+  }
+
+  .nav-mobile-menu {
+    display: block;
+  }
+
+  /* 選單按鈕在最右邊，清單對齊按鈕右緣往下展開，不會超出畫面 */
+  .nav-mobile-menu .nav-dropdown-menu {
+    left: auto;
+    right: 0;
   }
 
   .form-card {

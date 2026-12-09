@@ -175,7 +175,10 @@ def sync_page(rel_path, text, data, template_dir, warnings):
             raise SystemExit(f"錯誤：{rel_path} 的 SHARED:{block} END 在 START 前面")
         ctx = {"site": data["site"], "tools": data["tools"]}
         if block == "FAVTABS":
-            current = tool_for_page(rel_path, data["tools"])
+            # 收藏標籤只列有收藏功能的工具（tools.json 有填 favKey 的），例如菜市場名查詢沒有收藏
+            fav_tools = [t for t in data["tools"] if t.get("favKey")]
+            ctx["tools"] = fav_tools
+            current = tool_for_page(rel_path, fav_tools)
             if current is None:
                 raise SystemExit(f"錯誤：{rel_path} 有收藏標籤標記，但 tools.json 沒有對應這個網址的工具")
             ctx["current"] = current

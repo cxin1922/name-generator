@@ -1,5 +1,5 @@
 {
-  "_說明": "全站共用區塊（導覽列、頁尾、工具頁收藏標籤）的工具清單。改完執行 python scripts/sync_shared_chrome.py 寫回所有頁面。各欄位用途見 NOTES.md 共用區塊那一節。",
+  "_說明": "全站共用區塊（導覽列、頁尾、工具頁收藏標籤）的工具清單。改完執行 python scripts/sync_shared_chrome.py 寫回所有頁面。各欄位用途見 NOTES.md 共用區塊那一節。頁首「取名工具」下拉選單、頁尾連結會列出 tools 裡每一個工具；收藏標籤只列有 favKey 的工具（沒有收藏功能的工具不填 favKey、favLabel）。",
   "site": {
     "shareUrl": "https://getnamechop.com/",
     "shareText": "取個好名：寶寶、小說角色和英文名字，找一個貼近心意的名字"
@@ -28,6 +28,12 @@
       "footerLabel": "英文名字產生器",
       "favKey": "english",
       "favLabel": "英文名字"
+    },
+    {
+      "slug": "common-name",
+      "url": "/common-name/",
+      "navLabel": "菜市場名查詢",
+      "footerLabel": "菜市場名查詢"
     }
   ]
 }

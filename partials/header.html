@@ -2,20 +2,42 @@
    <!-- SHARED:HEADER:START --> 與 <!-- SHARED:HEADER:END --> 之間。
    語法：{{ 變數 }} 會做 HTML 跳脫；for／endfor 標籤做迴圈；這種大括號井字號包住的註解不輸出。
    語法細節見 scripts/sync_shared_chrome.py 開頭說明。
-   工具清單來自 data/tools.json 的 tools；文章精選與 FAQ 是固定站務連結，直接寫在這裡。 #}
+   「取名工具」下拉選單列出 data/tools.json 的 tools 全部工具，新增工具只要加進 tools.json 再跑同步腳本，不用改這裡。
+   文章精選、FAQ、關於是固定站務連結，直接寫在這裡、維持平行連結。
+   手機版（max-width:700px）改顯示右側「選單」按鈕，展開一層平面清單：tools 全部工具＋文章精選、FAQ、關於，
+   不做「選單→取名工具→子項」兩層巢狀。桌面／手機兩組由 CSS 的 .nav-desktop-only／.nav-mobile-menu 切換顯示，
+   站務連結兩處都要改。
+   下拉選單的展開／收合、鍵盤操作在 js/site-nav.js（兩個選單共用同一套邏輯），script 標籤放在這份版型裡，跟著頁首同步到每一頁。 #}
 <header class="site-header">
   <div class="container">
     <a href="/" class="site-logo">
       <span class="seal-mark">名</span>
       <span>取個好名 NameChop</span>
     </a>
-    <nav class="site-nav">
-      {% for tool in tools %}
-      <a href="{{ tool.url }}">{{ tool.navLabel }}</a>
-      {% endfor %}
-      <a href="/common-name/">菜市場名查詢</a>
-      <a href="/articles/">文章精選</a>
-      <a href="/faq">FAQ</a>
+    <nav class="site-nav" aria-label="主要導覽">
+      <div class="nav-dropdown nav-desktop-only">
+        <button type="button" class="nav-dropdown-toggle" id="nav-tools-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="nav-tools-menu">取名工具<span class="nav-dropdown-caret" aria-hidden="true"></span></button>
+        <ul class="nav-dropdown-menu" id="nav-tools-menu" role="menu" aria-labelledby="nav-tools-toggle" hidden>
+          {% for tool in tools %}
+          <li role="none"><a role="menuitem" href="{{ tool.url }}">{{ tool.navLabel }}</a></li>
+          {% endfor %}
+        </ul>
+      </div>
+      <a class="nav-desktop-only" href="/articles/">文章精選</a>
+      <a class="nav-desktop-only" href="/faq">FAQ</a>
+      <a class="nav-desktop-only" href="/about">關於</a>
+      <div class="nav-dropdown nav-mobile-menu">
+        <button type="button" class="nav-dropdown-toggle nav-menu-toggle" id="nav-mobile-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="nav-mobile-list">選單<span class="nav-dropdown-caret" aria-hidden="true"></span></button>
+        <ul class="nav-dropdown-menu" id="nav-mobile-list" role="menu" aria-labelledby="nav-mobile-toggle" hidden>
+          {% for tool in tools %}
+          <li role="none"><a role="menuitem" href="{{ tool.url }}">{{ tool.navLabel }}</a></li>
+          {% endfor %}
+          <li role="none"><a role="menuitem" href="/articles/">文章精選</a></li>
+          <li role="none"><a role="menuitem" href="/faq">FAQ</a></li>
+          <li role="none"><a role="menuitem" href="/about">關於</a></li>
+        </ul>
+      </div>
     </nav>
   </div>
 </header>
+<script src="/js/site-nav.js" defer></script>
