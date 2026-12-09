@@ -348,8 +348,6 @@
       lead = "「" + esc(full) + "」" + (u.rank === 1 ? "是全國男女都有人用、人數最多的同名同姓姓名" : "在全國男女都有人用的同名同姓姓名裡排第 " + u.rank + " 名") + "。";
       stats += statHtml(rankNum(u.rank), "男女通用姓名排名") + statHtml(countNum(u.total), "全國叫「" + full + "」的人");
       extra.push("其中男生 " + fmt(u.male) + " 人、女生 " + fmt(u.female) + " 人。");
-    } else if (Array.from(full).length !== 3) {
-      lead = "官方的同名同姓排行只收單姓加兩個字的姓名，「" + esc(full) + "」不在統計範圍內，查不到人數。";
     } else {
       notes.add("cap");
       lead = "「" + esc(full) + "」不在全國同名同姓最多的前 100 個" + genderPhrase(gs) + "姓名裡。";

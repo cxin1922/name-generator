@@ -2065,8 +2065,6 @@ main h1[tabindex="-1"]:focus {
 .cn-card h3 {
   font-size: 17px;
   margin: 0 0 10px;
-  padding-left: 10px;
-  border-left: 3px solid var(--color-seal);
   line-height: 1.4;
 }
 
