@@ -281,7 +281,6 @@ p {
 }
 
 .hero p.lead {
-  max-width: 640px;
   color: var(--color-ink-soft);
 }
 
@@ -1241,6 +1240,90 @@ html.ng-shared-leaving {
 /* 工具頁下方的靜態說明區（寶寶取名／小說角色取名／英文名字產生器，見 NOTES.md 第六十節）：用比頁面底色深一階的
    暖中性色塊跟表單／結果分開，色值沿用 .fav-tab:hover 的 #efece3，不用 --color-card-bg，避免跟可操作的表單卡片混淆。
    範例卡沿用 .candidate-card 系列（較淺的卡片色疊在色塊上），卡片組後面直接接段落，補下方間距避免文字貼著卡片。 */
+/* 首頁最下面的字庫考據段落：跟 .tool-guide 同樣的理由蓋掉 .article-body 的 max-width:680px，
+   這裡不能直接改 .article-body 本身，因為文章頁／about.html／privacy.html 還靠它維持 680px 閱讀寬度，
+   所以另開一個只用在首頁這段的 class，讓它跟 .hero、.tool-cards 一樣撐滿 .container（960px）。
+   這條規則必須放在 .article-body 規則之後：兩者都是單一 class 選擇器、優先權相同，
+   CSS 疊層規則下後宣告的贏，放在 .article-body 前面會被蓋掉、完全不生效（曾經真的這樣壞過一次）。 */
+.home-notes {
+  max-width: none;
+}
+
+/* 首頁考據區下方的「精選文章」卡片區：同樣理由蓋掉 .article-body 的 max-width:680px，
+   這裡沒有掛 .article-body，是全新的 class，但仍放在 .article-body 規則之後，
+   以免日後有人把 .article-body 也加到這個 section 上時，寬度又被蓋回 680px（見上面 .home-notes 的教訓）。 */
+.featured-articles {
+  max-width: none;
+  margin-top: 48px;
+}
+
+.featured-articles h2 {
+  font-size: 19px;
+  margin-top: 0;
+}
+
+.featured-articles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+  margin-top: 16px;
+}
+
+.featured-article-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-card-bg);
+  border-radius: var(--radius-base);
+  padding: 22px;
+  color: var(--color-ink);
+  text-decoration: none;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.featured-article-card:hover {
+  box-shadow: 0 2px 8px rgba(36, 33, 25, 0.15);
+  transform: translateY(-2px);
+  text-decoration: none;
+}
+
+.featured-article-card:focus,
+.featured-article-card:focus-visible {
+  box-shadow: 0 2px 8px rgba(36, 33, 25, 0.15);
+  outline: 2px solid var(--color-seal);
+  outline-offset: 2px;
+  text-decoration: none;
+}
+
+.featured-article-card h3 {
+  font-size: 16px;
+  margin: 0 0 8px;
+  color: var(--color-ink);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.4;
+  min-height: calc(1.4em * 2);
+}
+
+.featured-article-card p {
+  font-size: 14px;
+  color: var(--color-ink-soft);
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  line-height: 1.5;
+}
+
+@media (max-width: 700px) {
+  .featured-articles-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .tool-guide {
   /* 蓋掉 .article-body 的 max-width:680px：這個色塊跟表單區（.form-page／.container，
      上限 960px）同層，用途是視覺上接續表單，不是文章閱讀版面，寬度要跟表單對齊，
@@ -1418,6 +1501,12 @@ html {
   inset: 0;
 }
 
+.article-list-link:hover,
+.article-list-link:focus,
+.article-list-link:focus-visible {
+  text-decoration: none;
+}
+
 /* 鍵盤聚焦時整張卡片給視覺回饋，不是只有標題文字周圍一圈細框。:has() 不支援的瀏覽器
    仍會有 <a> 自己的預設 focus 外框，不會變成完全看不出聚焦在哪裡。 */
 .article-list-item:has(.article-list-link:focus-visible) {
@@ -1440,11 +1529,21 @@ html {
   .article-list-item {
     padding: 16px 14px;
     margin: 0 -14px;
+    transition: background-color 0.15s ease, transform 0.15s ease;
   }
 
   .article-list-item:hover,
   .article-list-item:focus-within {
     background-color: var(--color-card-bg);
+    transform: translateX(3px);
+  }
+
+  .article-list-link {
+    transition: filter 0.15s ease;
+  }
+
+  .article-list-link:hover {
+    filter: brightness(0.85);
   }
 
   .article-list-item p {
