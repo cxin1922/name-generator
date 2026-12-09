@@ -207,7 +207,8 @@
   window.addEventListener("hashchange", openHashTarget);
 
   // 第五十節：FAQ 搜尋。只比對 <summary> 題目文字，命中題目的 data-category（baby／novel／common，
-  // general 不算）決定要帶出哪一組相關文章。文章清單要跟 articles/index.html 的兩組分組保持一致，
+  // general 不算）決定要帶出哪一組相關文章。baby／novel／common 分別對應文章精選頁（articles/index.html）
+  // 的寶寶取名、小說角色取名、常見名字專區；文章清單要跟 articles/index.html 各專區保持一致，
   // 之後新增文章時兩邊都要改。
   (function () {
     var RELATED_ARTICLES = {
@@ -219,7 +220,6 @@
           ["字輩：跨越世代的家族傳承", "/articles/zibei-jiazu-chuancheng"],
           ["我們為什麼愛幫孩子取疊字小名", "/articles/diezi-xiaoming"],
           ["小名要不要呼應大名", "/articles/xiaoming-huying-daming"],
-          ["菜市場名：看見一整個時代的記憶", "/articles/caishichang-ming"],
           ["新手爸媽最常問的取名問題", "/articles/xinshoubama-changwen-wenti"]
         ]
       },
@@ -237,16 +237,27 @@
           ["小說取名工具怎麼挑？3 個常見雷點", "/articles/novel-naming-tool-pitfalls"]
         ]
       },
-      // 第八十七節：菜市場名查詢的題目（common）。articles/index.html 沒有這個分類，
-      // 這裡只放跟工具直接相關、已歸在寶寶取名分類的那一篇。
+      // 第八十七節：菜市場名查詢的題目（common），對應文章精選的常見名字專區。
+      // 每組最多顯示 RELATED_LIMIT 篇，超過時在最後多一個「看全部…文章」連結到該專區。
       common: {
-        title: "菜市場名",
+        title: "常見名字",
         items: [
-          ["菜市場名：看見一整個時代的記憶", "/articles/caishichang-ming"]
+          ["菜市場名：看見一整個時代的記憶", "/articles/caishichang-ming"],
+          ["老一輩到新生兒，各年代的菜市場名怎麼換", "/articles/niandai-caishichang-ming"],
+          ["新生兒的名字，為什麼常看到承、睿、晴、妍", "/articles/xinshenger-mingzi-yongzi"],
+          ["同名同姓最多的名字是誰？全台有幾個陳怡君", "/articles/tongming-tongxing-zuiduo"],
+          ["男女通用的名字有哪些？從內政部統計找答案", "/articles/nannv-tongyong-mingzi"]
         ]
       }
     };
     var CATEGORY_ORDER = ["baby", "novel", "common"];
+    var RELATED_LIMIT = 10; // 每組最多顯示的文章篇數
+    // 「看全部」連結：連到文章精選頁各專區錨點
+    var RELATED_ALL_HREF = {
+      baby: "/articles/#cat-baby",
+      novel: "/articles/#cat-novel",
+      common: "/articles/#cat-common"
+    };
 
     var input = document.getElementById("faq-search-input");
     var emptyMsg = document.getElementById("faq-search-empty");
@@ -266,7 +277,7 @@
         h3.textContent = group.title;
         var ul = document.createElement("ul");
         ul.className = "faq-related-list";
-        group.items.forEach(function (it) {
+        group.items.slice(0, RELATED_LIMIT).forEach(function (it) {
           var li = document.createElement("li");
           var a = document.createElement("a");
           a.href = it[1];
@@ -274,6 +285,14 @@
           li.appendChild(a);
           ul.appendChild(li);
         });
+        if (group.items.length > RELATED_LIMIT) {
+          var moreLi = document.createElement("li");
+          var more = document.createElement("a");
+          more.href = RELATED_ALL_HREF[key];
+          more.textContent = "看全部" + group.title + "文章";
+          moreLi.appendChild(more);
+          ul.appendChild(moreLi);
+        }
         wrap.appendChild(h3);
         wrap.appendChild(ul);
         relatedGroups.appendChild(wrap);
