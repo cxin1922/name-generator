@@ -2711,3 +2711,120 @@ main h1[tabindex="-1"]:focus {
     grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
   }
 }
+
+/* ---------- 寵物名字產生器（pet-name/，2026-12-10 新增，只放這頁專用的樣式；其餘沿用既有 class） ---------- */
+
+/* 固定字：輸入框沿用 .zh-name-input 的寬度，位置選項排在輸入框下方。 */
+.pet-fixed-pos {
+  margin-top: 8px;
+}
+
+/* 批量數量：標籤、數字框、單位排一列。 */
+.pet-count-field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pet-count-label {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.pet-count-input {
+  max-width: 90px;
+}
+
+.pet-count-unit {
+  margin: 0;
+}
+
+/* 批量結果上方的整批清單（一行一個，可整批複製）。 */
+.pet-batch-list {
+  margin: 0 0 16px;
+}
+
+.pet-batch-list-label {
+  display: block;
+  font-weight: 700;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
+.pet-batch-list-text {
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  max-width: 320px;
+}
+
+.pet-batch-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 8px;
+}
+
+.pet-batch-tip,
+.pet-ease-legend {
+  margin: 0;
+}
+
+.pet-ease-legend {
+  margin-bottom: 12px;
+}
+
+/* 批量時卡片較多：卡片窄一點、內距與名字字級小一點。 */
+.candidate-grid.pet-batch-grid {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.pet-batch-grid .candidate-card {
+  padding: 14px 16px;
+  gap: 8px;
+}
+
+.pet-batch-grid .candidate-name {
+  font-size: 24px;
+}
+
+/* 批量時寓意預設收起。 */
+.pet-meaning-toggle summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--color-ink-soft);
+}
+
+.pet-meaning-toggle .candidate-meaning {
+  margin-top: 6px;
+}
+
+/* 慢慢挑卡片的鎖字列：名字每個字一個字塊，鎖了之後旁邊出現「固定位置」開關（沿用 .lock-pos-btn 的虛線樣式）。 */
+.pet-lock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--color-border);
+}
+
+.pet-lock-label {
+  font-size: 12px;
+  color: var(--color-ink-soft);
+}
+
+.pet-lock-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon-btn.pet-char-chip {
+  min-width: 2.4em;
+  font-size: 16px;
+  padding: 4px 8px;
+}

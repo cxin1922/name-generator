@@ -34,6 +34,14 @@
       "url": "/common-name/",
       "navLabel": "菜市場名查詢",
       "footerLabel": "菜市場名查詢"
+    },
+    {
+      "slug": "pet-name",
+      "url": "/pet-name/",
+      "navLabel": "寵物名字產生器",
+      "footerLabel": "寵物名字產生器",
+      "favKey": "pet",
+      "favLabel": "寵物名字"
     }
   ]
 }

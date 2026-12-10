@@ -247,6 +247,12 @@ const NG = (function () {
       dir: "english-name",
       meaningFallback: "",
     },
+    // 寵物名字產生器：meaningSummary 放各字字義或整組名字的由來（js/pet-name.js 一定會填）。
+    pet: {
+      label: "寵物名字",
+      dir: "pet-name",
+      meaningFallback: "",
+    },
   };
   // pageTool：目前所在的工具頁；viewTool：抽屜目前顯示哪個工具的收藏（由側邊標籤切換）。
   const favState = { pageTool: null, viewTool: null };
@@ -255,10 +261,12 @@ const NG = (function () {
     return "ng_favorites_" + tool;
   }
 
+  // localStorage 的內容被改壞（不是陣列、陣列裡有 null 或字串）時，只留下物件，避免整頁的收藏功能出錯（2026-12-10）。
   function getFavorites(tool) {
     try {
       const raw = localStorage.getItem(favKey(tool));
-      return raw ? JSON.parse(raw) : [];
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list.filter((c) => c && typeof c === "object" && !Array.isArray(c)) : [];
     } catch (e) {
       return [];
     }
@@ -608,14 +616,14 @@ const NG = (function () {
 
     const meaning = document.createElement("div");
     meaning.className = "candidate-meaning";
-    const meaningText = c.meaningSummary || FAV_TOOLS[tool].meaningFallback;
+    const meaningText = typeof c.meaningSummary === "string" && c.meaningSummary ? c.meaningSummary : FAV_TOOLS[tool].meaningFallback;
     meaningText.split("\n").forEach((line, idx) => {
       if (idx > 0) meaning.appendChild(document.createElement("br"));
       meaning.appendChild(document.createTextNode(line));
     });
     card.appendChild(meaning);
 
-    if (c.matchedTags && c.matchedTags.length > 0) {
+    if (Array.isArray(c.matchedTags) && c.matchedTags.length > 0) {
       const tags = document.createElement("div");
       tags.className = "candidate-tags";
       c.matchedTags.forEach((t) => {
@@ -654,7 +662,14 @@ const NG = (function () {
     shareBtn.type = "button";
     shareBtn.className = "icon-btn";
     shareBtn.textContent = "分享";
+    // 候選物件標了 shareable: false（寵物名字產生器：含自訂字的名字，分享網址讀回時會被丟掉）就停用分享。
+    if (c.shareable === false) {
+      shareBtn.disabled = true;
+      shareBtn.title = "含自訂字，無法產生分享連結";
+      shareBtn.setAttribute("aria-label", "分享：含自訂字，無法產生分享連結");
+    }
     shareBtn.addEventListener("click", () => {
+      if (c.shareable === false) return;
       copyText(buildShareUrl(c, tool), "分享連結已複製，貼給朋友就能看到「" + c.fullName + "」");
     });
     actions.appendChild(shareBtn);

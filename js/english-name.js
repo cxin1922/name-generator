@@ -117,7 +117,7 @@
     return Array.isArray(s) && s.length > 0 && s.every((x) => typeof x === "string" && SYLLABLE_RE.test(x));
   }
 
-  // ---------- 發音比對（規則同 docs/research/english-names-phase2/match_proto.py 與 display.py） ----------
+  // ---------- 發音比對（規則同 docs/research/english-name/phase2/match_proto.py 與 display.py） ----------
 
   const INITIALS = ["zh", "ch", "sh", "b", "p", "m", "f", "d", "t", "n", "l", "g", "k", "h", "j", "q", "x", "r", "z", "c", "s"];
   // 聲母相近的組合與分數：j 與 zh 英語都是 /dʒ/（Ju- 譯朱、Ji- 譯吉），算 1；j、zh、q 之間 0.8；
