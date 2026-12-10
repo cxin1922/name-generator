@@ -662,14 +662,7 @@ const NG = (function () {
     shareBtn.type = "button";
     shareBtn.className = "icon-btn";
     shareBtn.textContent = "分享";
-    // 候選物件標了 shareable: false（寵物名字產生器：含自訂字的名字，分享網址讀回時會被丟掉）就停用分享。
-    if (c.shareable === false) {
-      shareBtn.disabled = true;
-      shareBtn.title = "含自訂字，無法產生分享連結";
-      shareBtn.setAttribute("aria-label", "分享：含自訂字，無法產生分享連結");
-    }
     shareBtn.addEventListener("click", () => {
-      if (c.shareable === false) return;
       copyText(buildShareUrl(c, tool), "分享連結已複製，貼給朋友就能看到「" + c.fullName + "」");
     });
     actions.appendChild(shareBtn);

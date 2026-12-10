@@ -362,22 +362,6 @@ function createPetGen(core, pinyinOf) {
     return e.src === form;
   }
 
-  // 名字庫字集：單字表的字加上現成名字用到的中文字。分享連結只收每個字都在這個字集裡的名字
-  // （英文名字要是名字庫裡的現成名字），使用者自訂固定字湊出的名字不能分享。
-  let libChars = null;
-  function shareable(name) {
-    if (typeof name !== "string" || !name || name.length > 40) return false;
-    if (core.blocked.has(name) || petHasBanned(name)) return false;
-    if (!petIsCjk(name)) return PET_SPECIES.some((sp) => core.pool(sp.key).byName.has(name));
-    if (!libChars) {
-      libChars = new Set(core.chars.map((c) => c.c));
-      PET_SPECIES.forEach((sp) => core.pool(sp.key).list.forEach((e) => {
-        if (e.src === "whole" && petIsCjk(e.name)) Array.from(e.name).forEach((ch) => libChars.add(ch));
-      }));
-    }
-    return Array.from(name).every((ch) => libChars.has(ch));
-  }
-
   function matchLocks(name, locks) {
     return locks.every((l) => petMatchPos(name, l.char, l.pos));
   }
@@ -504,7 +488,7 @@ function createPetGen(core, pinyinOf) {
     return { entry: res.picked[0] || null, exhausted: res.exhausted };
   }
 
-  return { poolFor, extrasFor, matchForm, matchLocks, candidatesFor, sample, generate, reroll, shareable, prefixChars, suffixChars };
+  return { poolFor, extrasFor, matchForm, matchLocks, candidatesFor, sample, generate, reroll, prefixChars, suffixChars };
 }
 
 // ===== PET-GEN:END =====
@@ -631,11 +615,10 @@ function createPetGen(core, pinyinOf) {
   }
 
   // 分享網址、sessionStorage 讀回的名字：到四個物種的名字池查回完整資料。
-  // 查不到的（固定字或鎖定字另外湊出的兩字名字）：
-  // - 分享網址（forShare）：每個字都要在名字庫字集裡（gen.shareable），含自訂字的一律丟掉。
-  // - sessionStorage（重新整理還原自己的結果）：兩個中文字，疊字，或另一個字是單字表裡的前綴、後綴、本體字。
-  // 兩者都不收排除清單與含禁用字串的名字。
-  function describeName(name, forShare) {
+  // 查不到的（固定字或鎖定字另外湊出的名字）只收 2 到 3 個中文字，而且不在排除清單、不含禁用字串；
+  // 英文名字一定要是名字庫裡的現成名字。使用者 2026-12-10 決定允許分享含自訂字的名字，
+  // 已知風險是任何人都能用網址讓本站顯示 2 到 3 個不在排除清單的中文字。
+  function describeName(name) {
     if (typeof name !== "string" || !name || name.length > 40) return null;
     if (core.blocked.has(name) || petHasBanned(name)) return null;
     for (const sp of PET_SPECIES) {
@@ -643,20 +626,14 @@ function createPetGen(core, pinyinOf) {
       if (e) return e;
     }
     const chars = Array.from(name);
-    if (chars.length !== 2 || !petIsCjk(name)) return null;
+    if (chars.length < 2 || chars.length > 3 || !petIsCjk(name)) return null;
     const has = (ch, role) => {
       const info = core.charByChar.get(ch);
       return !!info && info.roles.indexOf(role) >= 0;
     };
-    if (forShare) {
-      if (!gen.shareable(name)) return null;
-    } else {
-      const ok = chars[0] === chars[1] || has(chars[0], PET_ROLE_PREFIX) || has(chars[1], PET_ROLE_SUFFIX) ||
-        has(chars[0], PET_ROLE_BASE) || has(chars[1], PET_ROLE_BASE);
-      if (!ok) return null;
-    }
-    const src = chars[0] === chars[1] ? "double"
-      : has(chars[0], PET_ROLE_PREFIX) ? "prefix" : has(chars[1], PET_ROLE_SUFFIX) ? "suffix" : "pair";
+    const two = chars.length === 2;
+    const src = two && chars[0] === chars[1] ? "double"
+      : two && has(chars[0], PET_ROLE_PREFIX) ? "prefix" : two && has(chars[1], PET_ROLE_SUFFIX) ? "suffix" : "pair";
     const syl = chars.map(charPinyin);
     return { name, src, t: 0, o: 0, g: PET_GENDER_NEUTRAL, parts: chars, syl, ease: petEaseOf(name, syl), m: "" };
   }
@@ -1137,17 +1114,9 @@ function createPetGen(core, pinyinOf) {
     $("#btn-edit-form").addEventListener("click", () => viewHistory.backTo("step1"));
     $("#btn-share-all").addEventListener("click", () => {
       if (lastCandidates.length === 0) return;
-      // 含自訂字的名字不能分享（解析網址時也會丟掉），略過並提示。
-      const ok = lastCandidates.filter((c) => c.shareable);
-      const skipped = lastCandidates.length - ok.length;
-      if (ok.length === 0) {
-        NG.toast("這批名字都含自訂字，無法產生分享連結；可以用「複製」或「複製整批清單」");
-        return;
-      }
-      const url = new URL(NG.buildShareAllUrl(ok.map((c) => ({ name: c.name }))));
+      const url = new URL(NG.buildShareAllUrl(lastCandidates.map((c) => ({ name: c.name }))));
       condParams().forEach((v, k) => url.searchParams.set(k, v));
-      const msg = "分享連結已複製，貼給朋友就能看到這 " + ok.length + " 個名字和你選的條件";
-      NG.copyText(url.toString(), skipped > 0 ? msg + "（有 " + skipped + " 個名字含自訂字，沒有放進連結）" : msg);
+      NG.copyText(url.toString(), "分享連結已複製，貼給朋友就能看到這 " + lastCandidates.length + " 個名字和你選的條件");
     });
     $("#btn-clear-locks").addEventListener("click", () => {
       clearLocksAndPins();
@@ -1311,8 +1280,6 @@ function createPetGen(core, pinyinOf) {
       name: e.name,
       meaningSummary: lines.length ? lines.join("\n") : "（這個字不在字庫裡，暫無字義說明）",
       matchedTags: tags,
-      // 含名字庫以外的字（自訂固定字湊出的名字）時為 false：卡片與收藏抽屜的「分享」按鈕停用。
-      shareable: gen.shareable(e.name),
     };
   }
 
@@ -1322,7 +1289,7 @@ function createPetGen(core, pinyinOf) {
     const used = new Set();
     list.slice(0, BATCH_MAX * 2).forEach((item) => {
       if (!item || typeof item.name !== "string") return;
-      const e = describeName(item.name, true);
+      const e = describeName(item.name);
       if (!e || used.has(e.name)) return;
       used.add(e.name);
       out.push(buildCandidate(e));
@@ -1578,13 +1545,7 @@ function createPetGen(core, pinyinOf) {
     shareBtn.type = "button";
     shareBtn.className = "icon-btn";
     shareBtn.textContent = "分享";
-    if (c.shareable === false) {
-      shareBtn.disabled = true;
-      shareBtn.title = "含自訂字，無法產生分享連結";
-      shareBtn.setAttribute("aria-label", "分享：含自訂字，無法產生分享連結");
-    }
     shareBtn.addEventListener("click", () => {
-      if (c.shareable === false) return;
       NG.copyText(NG.buildShareUrl({ name: c.name, fullName: c.fullName }), "分享連結已複製，貼給朋友就能看到「" + c.fullName + "」");
     });
     actions.appendChild(shareBtn);

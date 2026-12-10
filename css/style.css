@@ -1506,6 +1506,10 @@ html.ng-shared-leaving {
   .featured-articles-grid {
     grid-template-columns: 1fr;
   }
+
+  .featured-article-card:active {
+    background-color: #efece3;
+  }
 }
 
 .tool-guide {

@@ -7,7 +7,7 @@
   釘住、數量含超出範圍的值），每個情境連續產生多輪、穿插單個重抽，檢查下列不變量：
   不丟例外、每次產生在時間上限內、名字不重複、數量等於 min(要求數量, 符合條件的名字數)、
   全部符合所選條件（物種名字池、毛色與性別（沒被放寬時）、型式、固定字位置、鎖定字與位置）、
-  沒有排除清單與禁用字串的名字、難易度是 0 到 2、釘住的名字都在、換一個不重複也不是釘住的、
+  沒有排除清單與禁用字串的名字、難易度是 0 到 2、分享網址讀得回（名字池裡的，或 2 到 3 個中文字）、釘住的名字都在、換一個不重複也不是釘住的、
   連續再產生時「看完一輪」一定會出現，而且已看過紀錄不超過名字池大小。
   檢查用的條件判斷是這支腳本自己另外寫的，不直接用 PET-GEN 的 matchForm 等函式。
   任何一項不符就印出情境並以結束碼 1 結束。
@@ -50,10 +50,8 @@ const TABLE_CHARS = core.chars.map((c) => c.c);
 const ODD_CHARS = ["嗨", "瑋", "龘", "们", "国", "麻", "死", "奶", "鬼", "一"];
 const COUNT_VALUES = [0, 1, 2, 3, 5, 20, 29, 30, 31, 100, -3, 2.5, 7.49, "abc", "", "1e1", null, " 12 "];
 
-// 名字庫字集（單字表加現成名字的中文字），分享規則用；跟 PET-GEN 的 shareable 分開算。
-const LIB_CHARS = new Set(data.chars.map((c) => c.c));
-data.names.forEach((n) => { if (Array.from(n.n).every((ch) => ch >= "一" && ch <= "鿿")) Array.from(n.n).forEach((ch) => LIB_CHARS.add(ch)); });
-const WHOLE_NAMES = new Set(data.names.map((n) => n.n));
+// 分享網址讀回的規則（網頁的 describeName）：名字池裡的名字，或 2 到 3 個中文字（另外擋排除清單與禁用字串）。
+const ALL_POOL = gen.poolFor(SPECIES_KEYS).byName;
 const isCjk = (s) => Array.from(s).every((c) => c >= "一" && c <= "鿿");
 function posOk(name, ch, pos) {
   const c = Array.from(name);
@@ -160,8 +158,8 @@ function checkEntries(ctx, cond, locks, res, size, pinsBefore) {
     if (api.PET_BANNED.some((b) => e.name.indexOf(b) >= 0)) fail("出現禁用字串", where);
     if (!(e.ease === 0 || e.ease === 1 || e.ease === 2) || !api.PET_EASE_LABELS[e.ease]) fail("難易度不對：" + e.ease, where);
     if (!formOk(e, cond.form)) fail("名字型式不符", where);
-    const expectShare = isCjk(e.name) ? Array.from(e.name).every((ch) => LIB_CHARS.has(ch)) : WHOLE_NAMES.has(e.name);
-    if (gen.shareable(e.name) !== expectShare) fail("可否分享判斷不對", where);
+    const len = Array.from(e.name).length;
+    if (!ALL_POOL.has(e.name) && !(isCjk(e.name) && len >= 2 && len <= 3)) fail("分享網址讀不回這個名字", where);
     if (cond.fixedChar && !posOk(e.name, cond.fixedChar, cond.fixedPos)) fail("固定字位置不符", where);
     if (!cond.batch) locks.forEach((l) => { if (!posOk(e.name, l.char, l.pos)) fail("鎖定字或位置不符", where); });
     if (cond.colorMask && res.relaxed.indexOf("毛色") < 0 && !(e.o & cond.colorMask)) fail("毛色不符", where);
