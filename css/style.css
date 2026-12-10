@@ -16,6 +16,7 @@
   --color-ink-soft: #55503f;
   --color-border: #d8d5cb;
   --color-card-bg: #fdfcfa;
+  --color-chart-blue: #2B5F8E;
   --font-serif: "Noto Serif TC", "PMingLiU", serif;
   --font-sans: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   --radius-base: 2px;
@@ -1367,6 +1368,57 @@ html.ng-shared-leaving {
 .article-rich th {
   background: #fcfbf8;
   color: var(--color-ink);
+}
+
+/* 文章裡的橫條圖（figure.name-figure 內的 svg.name-chart）、可橫向捲動的表格容器，以及圖下方可展開的數字表。
+   .name-chart 限定在 .name-figure 底下，因為〈各年代菜市場名〉自己的折線圖也用這個 class，不能被這裡的 max-width 影響。
+   .num-details 的表格預設不設最小寬度（4 欄以內可直接排進手機寬度）；欄位多的表（例如〈各年代菜市場名〉的 12 欄）
+   在該篇 head 自己加 min-width，讓表格在容器內橫向捲動。 */
+.article-rich .table-wrap {
+  overflow-x: auto;
+  margin: 1em 0;
+}
+
+.article-rich .table-wrap table {
+  margin: 0;
+}
+
+.article-rich figure.name-figure {
+  margin: 1.2em 0 0.6em;
+  padding: 0;
+}
+
+.name-figure .name-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 560px;
+}
+
+.article-rich .num-details {
+  margin: 0.4em 0 1.2em;
+}
+
+.article-rich .num-details summary {
+  cursor: pointer;
+  color: var(--color-seal);
+  font-weight: 600;
+  padding: 6px 0;
+}
+
+.article-rich .num-details .num-wrap {
+  overflow-x: auto;
+}
+
+.article-rich .num-details table {
+  min-width: 0;
+}
+
+.article-rich .num-details th,
+.article-rich .num-details td {
+  padding: 6px 4px;
+  text-align: center;
+  font-size: 13px;
 }
 
 /* 工具頁下方的靜態說明區（寶寶取名／小說角色取名／英文名字產生器，見 NOTES.md 第六十節）：用比頁面底色深一階的

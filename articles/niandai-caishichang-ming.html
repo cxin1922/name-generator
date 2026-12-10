@@ -22,15 +22,12 @@
 
 <link rel="stylesheet" href="../css/style.css">
 <style>
-/* 折線圖與可展開數字表的樣式。只有這篇用到，直接放在這篇的 head，不併入 css/style.css */
+/* 折線圖的樣式。只有這篇用到，直接放在這篇的 head（.name-chart 限定給這篇的折線圖，css/style.css 裡的橫條圖樣式限定在 figure.name-figure 底下，不互相影響）。
+   可展開數字表的共用樣式在 css/style.css，這篇的表有 12 欄，另設最小寬度讓表在容器內橫向捲動。 */
 .name-chart { display: block; width: 100%; height: auto; margin: 0 0 1.4em; }
 @media (min-width: 600px) { .name-chart .tk { font-size: 10px; } .name-chart .lb { font-size: 14px; } }
 .article-rich .chart-title { margin: 1.4em 0 0.2em; font-weight: 700; color: var(--color-ink); }
-.article-rich .num-details { margin: 0.4em 0 1.2em; }
-.article-rich .num-details summary { cursor: pointer; color: var(--color-seal); font-weight: 600; padding: 6px 0; }
-.article-rich .num-details .num-wrap { overflow-x: auto; }
 .article-rich .num-details table { min-width: 420px; }
-.article-rich .num-details th, .article-rich .num-details td { padding: 6px 4px; text-align: center; font-size: 13px; }
 </style>
 </head>
 <body>
