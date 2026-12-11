@@ -1486,6 +1486,9 @@ html.ng-shared-leaving {
   color: var(--color-ink);
   text-decoration: none;
   transition: box-shadow 0.15s ease, transform 0.15s ease;
+  /* 避免手機瀏覽器原生的半透明點擊閃爍跟下面 :active 自訂背景色疊加顯得髒，
+     只呈現我們自訂的背景色變化。 */
+  -webkit-tap-highlight-color: transparent;
 }
 
 .featured-article-card:hover {
@@ -1523,6 +1526,14 @@ html.ng-shared-leaving {
   -webkit-line-clamp: 3;
   overflow: hidden;
   line-height: 1.5;
+}
+
+/* 卡片格線下方導流到 /articles/ 的一句小字，沿用卡片說明文字同樣的字級與顏色，
+   只加一點上邊距跟格線分開。 */
+.featured-articles-more {
+  margin: 20px 0 0;
+  font-size: 14px;
+  color: var(--color-ink-soft);
 }
 
 @media (max-width: 700px) {
@@ -1699,6 +1710,9 @@ html {
   border-bottom: 1px solid var(--color-border);
   border-radius: var(--radius-base);
   transition: background-color 0.15s ease;
+  /* 避免手機瀏覽器原生的半透明點擊閃爍跟下面手機版 :active 自訂背景色疊加顯得髒，
+     只呈現我們自訂的背景色變化（這個屬性會往下繼承到裡面真正的 <a class="article-list-link">）。 */
+  -webkit-tap-highlight-color: transparent;
 }
 
 .article-list-item h3 {

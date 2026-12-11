@@ -1,3 +1,7 @@
+// 讓 iOS Safari 正確觸發 :active 樣式（iOS Safari 對 <a> 預設不會在輕點時套用 :active，
+// 除非頁面有綁定任一個 touch 事件監聽器；這個空監聽器只是為了打開這個開關）。
+document.addEventListener("touchstart", function () {}, { passive: true });
+
 // 頁首下拉選單：桌面版「取名工具」與手機版「選單」共用這套邏輯（全站共用，script 標籤在 partials/header.html，由 sync_shared_chrome.py 同步到每一頁）。
 // 點擊展開／收合；點選單外面、焦點離開選單、按 Escape 都會收合（Escape 會把焦點送回按鈕）。
 // 鍵盤：在按鈕上 Enter／Space 展開並聚焦第一項，↓ 同上，↑ 聚焦最後一項；
