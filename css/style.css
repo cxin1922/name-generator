@@ -1350,6 +1350,29 @@ html.ng-shared-leaving {
   margin: 1em 0;
 }
 
+/* 文章內的工具導流小區塊（2026-12-11）：放在文章前段，樣式比重點框輕，和延伸閱讀同一種淡色調 */
+.tool-pointer {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-left: 3px solid var(--color-border);
+  background: #fcfbf8;
+  padding: 10px 16px;
+  margin: 1em 0;
+  font-size: 15px;
+  color: var(--color-ink-soft);
+}
+
+.tool-pointer-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-seal);
+}
+
+.tool-pointer p {
+  margin: 0;
+}
+
 .article-rich table {
   border-collapse: collapse;
   width: 100%;
