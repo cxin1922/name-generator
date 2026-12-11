@@ -1489,6 +1489,8 @@ html.ng-shared-leaving {
   /* 避免手機瀏覽器原生的半透明點擊閃爍跟下面 :active 自訂背景色疊加顯得髒，
      只呈現我們自訂的背景色變化。 */
   -webkit-tap-highlight-color: transparent;
+  /* 點擊卡片文字時若有一點點位移會被判定成選字而非點擊導致跳轉失敗，禁止選取讓點擊更可靠 */
+  user-select: none;
 }
 
 .featured-article-card:hover {
@@ -1713,6 +1715,8 @@ html {
   /* 避免手機瀏覽器原生的半透明點擊閃爍跟下面手機版 :active 自訂背景色疊加顯得髒，
      只呈現我們自訂的背景色變化（這個屬性會往下繼承到裡面真正的 <a class="article-list-link">）。 */
   -webkit-tap-highlight-color: transparent;
+  /* 點擊摘要文字時若有一點點位移會被判定成選字而非點擊導致跳轉失敗，禁止選取讓點擊更可靠 */
+  user-select: none;
 }
 
 .article-list-item h3 {
@@ -2868,4 +2872,27 @@ main h1[tabindex="-1"]:focus {
   min-width: 2.4em;
   font-size: 16px;
   padding: 4px 8px;
+}
+
+/* 菜市場名查詢：讀音相同的名字 */
+.cn-homo-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+
+.cn-homo-list li {
+  font-size: 15px;
+}
+
+.cn-homo-list small {
+  color: var(--color-ink-soft);
+}
+
+.cn-homo-sound {
+  font-size: 15px;
+  color: var(--color-ink-soft);
 }

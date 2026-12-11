@@ -12,6 +12,7 @@
   "use strict";
 
   const DATA_URL = "../data/common-names.json";
+  const SOUNDS_URL = "../data/char-sounds.json"; // 字音表：選了「連同音名字一起查」才載入
   const TREND_EDITIONS = ["105", "107", "112"]; // 名次變化圖固定由舊到新
   const TREND_YEARS = { "105": 105, "107": 107, "112": 112 };
   const DEFAULT_EDITION = "112";
@@ -31,6 +32,7 @@
   const surnameInput = $("cn-surname");
   const surnameErrorEl = $("cn-surname-error");
   const genderRow = $("cn-gender-row");
+  const matchRow = $("cn-match-row");
   const editionSel = $("cn-edition");
   const loadingEl = $("cn-loading");
   const resultEl = $("cn-result");
@@ -41,7 +43,7 @@
   const sourceEl = $("cn-result-source");
   const editBtn = $("btn-edit-form");
 
-  const state = { gender: "any", edition: DEFAULT_EDITION, query: null };
+  const state = { gender: "any", match: "exact", edition: DEFAULT_EDITION, query: null };
   const TOOL = "common-name";
   const VIEW_ORDER = ["shared", "step1", "result"]; // 單頁表單、沒有分享視圖（分享連結直接開結果）
   const formCard = form.closest(".form-card");
@@ -53,6 +55,8 @@
   let data = null;
   let idx = null;
   let loadPromise = null;
+  let soundMap = null; // 字 -> 注音（含聲調）
+  let soundPromise = null;
 
   // ---------- 工具函式 ----------
 
@@ -146,6 +150,39 @@
     return loadPromise;
   }
 
+  // 字音表：{ sounds: { "ㄧˊ": "宜怡…" } }，載入後翻成「字 -> 注音」
+  function loadSounds() {
+    if (!soundPromise) {
+      soundPromise = fetch(SOUNDS_URL)
+        .then((r) => {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        })
+        .then((d) => {
+          const m = new Map();
+          Object.keys(d.sounds).forEach((zy) => Array.from(d.sounds[zy]).forEach((ch) => m.set(ch, zy)));
+          soundMap = m;
+          return m;
+        })
+        .catch((e) => {
+          soundPromise = null; // 下次查詢可以再試
+          throw e;
+        });
+    }
+    return soundPromise;
+  }
+
+  // 一串字的讀音。查得到回傳 { zy: [注音…] }，有字查不到回傳 { missing: 那個字 }
+  function soundsOf(text) {
+    const zy = [];
+    for (const ch of Array.from(text)) {
+      const s = soundMap.get(ch);
+      if (!s) return { missing: ch };
+      zy.push(s);
+    }
+    return { zy };
+  }
+
   // ---------- 輸入檢查 ----------
 
   // 共用的字元檢查；what 是「名字」或「姓氏」，max 是字數上限。
@@ -181,15 +218,16 @@
   const notes = new Set();
   const NOTE_TEXT = {
     alive: "人數是統計當時還在世、設有戶籍的人，不是歷年來取過這個名字的總人數。",
-    cap: "官方只公布前 100 名（疊字名字是前 20 名）的人數。不在名單裡的名字沒有確切人數，這裡用名單最後一名的人數當上限，所以寫「不超過」。",
+    cap: "官方只公布前 100 名（疊字名字是前 20 名）的人數。不在名單裡的名字沒有確切人數，這裡用名單最後一名的人數當上限，所以寫「至多」。",
     trend: "排名變化只比名次、不比人數，因為年紀較大的名字，人數會隨死亡、遷出逐年變少。",
     decade: "每個出生年代只公布前 10 名，沒列出的年代就是沒進前 10 名。",
     f112: "民國 112 年的統計裡，民國 10 至 49 年出生的女生人數比 107 年明顯變多，書中沒有說明原因，這幾個年代不適合拿來跟 107 年比較。",
     redup: "疊字名字排行只有民國 112 年有統計。",
     chars: "用字是本站依前 100 名名單數出來的，只算出現在幾個名字裡，不是全國用字統計。",
     unisex: "男女通用姓名是男生、女生人數各占 40% 至 60% 的姓名。",
+    homo: "讀音相同是指每個字的讀音（含聲調）都一樣。多音字只取一種常見唸法，可能跟你的唸法不同；字音資料來自 Unicode Unihan 資料庫。",
   };
-  const NOTE_ORDER = ["alive", "cap", "unisex", "trend", "decade", "f112", "redup"]; // chars 放在收合區裡；unisex 只在結論卡用到時列在這裡
+  const NOTE_ORDER = ["alive", "cap", "unisex", "trend", "decade", "f112", "redup", "homo"]; // chars 放在收合區裡；unisex 只在結論卡用到時列在這裡
 
   function cardHtml(id, heading, body, extraClass) {
     return '<section class="cn-card' + (extraClass ? " " + extraClass : "") + '" id="' + id + '"><h3>' + esc(heading) + "</h3>" + body + "</section>";
@@ -280,8 +318,8 @@
       extra.push("一般名字的前 100 名裡沒有「" + esc(given) + "」，疊字名字另有一份排行。");
     } else {
       notes.add("cap");
-      lead = "「" + esc(given) + "」不在全國最多人用的前 100 個" + genderPhrase(gs) + info.word + "裡。";
-      extra.push("全國叫「" + esc(given) + "」的" + gs.map((g) => GW[g] + "不超過 <strong>" + fmt(info.res[g].last[1]) + "</strong> 人").join("、") + "。");
+      lead = "「" + esc(given) + "」未進前 100 名，官方沒有公布人數。";
+      extra.push("全國叫這個名字的" + gs.map((g) => GW[g] + "至多 <strong>" + fmt(info.res[g].last[1]) + "</strong> 人").join("、") + "（此為第 100 名的人數）。");
       const hitGs = gs.filter((g) => dec[g].length);
       if (hitGs.length) {
         notes.add("decade");
@@ -350,8 +388,8 @@
       extra.push("其中男生 " + fmt(u.male) + " 人、女生 " + fmt(u.female) + " 人。");
     } else {
       notes.add("cap");
-      lead = "「" + esc(full) + "」不在全國同名同姓最多的前 100 個" + genderPhrase(gs) + "姓名裡。";
-      extra.push("全國叫「" + esc(full) + "」的" + gs.map((g) => GW[g] + "不超過 <strong>" + fmt(lists[g][lists[g].length - 1][1]) + "</strong> 人").join("、") + "。");
+      lead = "「" + esc(full) + "」未進前 100 名，官方沒有公布人數。";
+      extra.push("全國叫這個名字的" + gs.map((g) => GW[g] + "至多 <strong>" + fmt(lists[g][lists[g].length - 1][1]) + "</strong> 人").join("、") + "（此為第 100 名的人數）。");
     }
     const tips = [];
     if (!isKnownSurname(surname)) tips.push("「" + surname + "」不在官方的姓氏統計裡，請確認有沒有打錯字；這裡仍照你填的姓查詢。");
@@ -360,6 +398,69 @@
     if (stats) body += '<div class="cn-stats">' + stats + "</div>";
     body += extra.map((t) => "<p>" + t + "</p>").join("");
     return { html: cardHtml("cn-card-full", "「" + full + "」同名同姓有多少人", body, "cn-verdict"), usedUnisex };
+  }
+
+  // 「讀音相同的名字」：只在選了「連同音名字一起查」時出現。逐字比對注音（含聲調），只看所選版本的前 100 名。
+  // 名字榜列出讀音相同的名字；有填姓氏時，同名同姓榜另外列出同姓、名字讀音相同的姓名。
+  function homoCard(surname, given, v, info) {
+    const heading = "讀音相同的名字";
+    if (!soundMap) return cardHtml("cn-card-homo", heading, "<p>字音表載入失敗，請重新整理頁面再試一次。</p>");
+    const mine = soundsOf(given);
+    if (mine.missing) {
+      return cardHtml("cn-card-homo", heading, "<p>字音表裡查不到「" + esc(mine.missing) + "」的讀音，所以沒有列出讀音相同的名字。</p>");
+    }
+    useSource(v);
+    notes.add("homo");
+    const key = mine.zy.join(" ");
+    const gs = gendersShown();
+    const sameSound = (s) => {
+      const r = soundsOf(s);
+      return !r.missing && r.zy.join(" ") === key;
+    };
+    const byGiven = {};
+    const byFull = {};
+    const sl = Array.from(surname).length;
+    gs.forEach((g) => {
+      byGiven[g] = [];
+      data.ed[v][info.mode][g].forEach((row, i) => {
+        if (norm(row[0]) !== norm(given) && sameSound(row[0])) byGiven[g].push({ name: row[0], rank: i + 1, count: row[1] });
+      });
+      byFull[g] = [];
+      if (!surname) return;
+      data.ed[v].full[g].forEach((row, i) => {
+        const a = Array.from(row[0]);
+        const rest = a.slice(sl).join("");
+        if (norm(a.slice(0, sl).join("")) === norm(surname) && norm(rest) !== norm(given) && sameSound(rest)) {
+          byFull[g].push({ name: row[0], rank: i + 1, count: row[1] });
+        }
+      });
+    });
+    const section = (title, byG) => {
+      let h = '<p class="cn-lead-sm">' + esc(title) + "</p>";
+      gs.forEach((g) => {
+        const rows = byG[g];
+        if (rows.length) {
+          h += (gs.length > 1 ? '<p class="cn-homo-sound">' + GW[g] + "</p>" : "") + '<ul class="cn-homo-list">' +
+            rows.map((r) => "<li><strong>" + esc(r.name) + "</strong> <small>第 " + r.rank + " 名，" + fmt(r.count) + " 人</small></li>").join("") + "</ul>";
+        } else if (gs.length > 1) {
+          h += '<p class="cn-homo-sound">' + GW[g] + "：沒有</p>";
+        }
+      });
+      return h;
+    };
+    const anyGiven = gs.some((g) => byGiven[g].length);
+    const anyFull = gs.some((g) => byFull[g].length);
+    let body = '<p class="cn-lead">「' + esc(given) + "」唸作 " + esc(mine.zy.join(" ")) + "。</p>";
+    if (!anyGiven && !anyFull) {
+      body += "<p>前 100 名裡沒有其他讀音相同的" + (surname ? "名字或姓名" : "名字") + "。</p>";
+    } else {
+      body += anyGiven ? section("名字榜（不含姓）", byGiven) : "<p>名字榜前 100 名裡沒有其他讀音相同的名字。</p>";
+      if (surname) {
+        body += anyFull ? section("同名同姓榜（" + surname + "姓）", byFull)
+          : "<p>同名同姓榜前 100 名裡，沒有姓「" + esc(surname) + "」而且讀音相同的姓名。</p>";
+      }
+    }
+    return cardHtml("cn-card-homo", heading, body);
   }
 
   function trendSvg(given, g, ranks) {
@@ -519,6 +620,7 @@
     params.set("q", q.given);
     if (q.surname) params.set("s", q.surname);
     if (state.gender !== "any") params.set("g", state.gender);
+    if (state.match === "homo") params.set("h", "1");
     if (state.edition !== DEFAULT_EDITION) params.set("v", state.edition);
     history.replaceState(history.state, "", base + "#" + params.toString());
   }
@@ -586,6 +688,7 @@
       parts.push(fc.html);
     }
     parts.push(gc.html);
+    if (state.match === "homo") parts.push(homoCard(surname, given, v, info));
     parts.push(trendCard(given, info));
     parts.push(decadeCard(given, v, dec, gc.usedDecadeLead));
     // 名字不在任何名單裡時，用字是唯一的線索，預設展開
@@ -626,8 +729,9 @@
       return;
     }
     const q = { surname: sr.text, given: gr.text };
-    loadingEl.hidden = !!data;
-    loadData()
+    loadingEl.hidden = !!data && (state.match !== "homo" || !!soundMap);
+    // 字音表只有選了同音才載入；載入失敗不擋住原本的查詢，同音卡片會自己說明
+    Promise.all([loadData(), state.match === "homo" ? loadSounds().catch(() => null) : null])
       .then(() => {
         loadingEl.hidden = true;
         state.query = q;
@@ -648,6 +752,15 @@
     state.gender = g;
     genderRow.querySelectorAll(".option-btn").forEach((b) => {
       const on = b.dataset.value === g;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function setMatch(m) {
+    state.match = m === "homo" ? "homo" : "exact";
+    matchRow.querySelectorAll(".option-btn").forEach((b) => {
+      const on = b.dataset.value === state.match;
       b.classList.toggle("active", on);
       b.setAttribute("aria-pressed", on ? "true" : "false");
     });
@@ -677,6 +790,12 @@
     const btn = ev.target.closest(".option-btn");
     if (!btn) return;
     setGender(btn.dataset.value);
+  });
+
+  matchRow.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".option-btn");
+    if (!btn) return;
+    setMatch(btn.dataset.value);
   });
 
   editionSel.addEventListener("change", () => {
@@ -730,6 +849,7 @@
       q,
       s: p.get("s") || "",
       g: g === "m" || g === "f" ? g : "any",
+      h: p.get("h") === "1",
       v: TREND_EDITIONS.indexOf(v) >= 0 ? v : DEFAULT_EDITION,
     };
   }
@@ -740,6 +860,7 @@
       surname: surnameInput.value,
       given: input.value,
       gender: state.gender,
+      match: state.match,
       edition: state.edition,
     });
   }
@@ -749,6 +870,7 @@
     if (typeof s.surname === "string") surnameInput.value = s.surname.slice(0, 10);
     if (typeof s.given === "string") input.value = s.given.slice(0, 10);
     setGender(s.gender === "m" || s.gender === "f" ? s.gender : "any");
+    setMatch(s.match);
     setEdition(TREND_EDITIONS.indexOf(s.edition) >= 0 ? s.edition : DEFAULT_EDITION);
   }
 
@@ -756,6 +878,7 @@
     input.value = h.q;
     surnameInput.value = h.s;
     setGender(h.g);
+    setMatch(h.h ? "homo" : "exact");
     setEdition(h.v);
   }
 

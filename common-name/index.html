@@ -108,6 +108,13 @@
           </div>
         </div>
         <div class="cn-option">
+          <span class="field-label cn-option-label" id="cn-match-label">查詢範圍</span>
+          <div class="option-row" id="cn-match-row" role="group" aria-labelledby="cn-match-label">
+            <button type="button" class="option-btn active" data-value="exact" aria-pressed="true">只查這個名字</button>
+            <button type="button" class="option-btn" data-value="homo" aria-pressed="false">連同音名字一起查</button>
+          </div>
+        </div>
+        <div class="cn-option">
           <label class="field-label cn-option-label" for="cn-edition">資料版本</label>
           <select id="cn-edition" class="cn-edition">
             <option value="112" selected>112 年版（最新）</option>
@@ -263,6 +270,7 @@
     <h2>菜市場名查詢怎麼用</h2>
     <p>在「名字」欄填 1 到 3 個中文字（例如「怡君」），按「查詢」就好。「姓氏（選填）」可以空著；填上 1 到 2 個字的姓（張簡、歐陽這類複姓整個填進去），會另外查這個全名的同姓同名排行。「台」「臺」視為同一個字。</p>
     <p>「性別」選「不限」時男生、女生兩邊都查；「資料版本」預設是最新的民國 112 年統計，也能換成 107 年或 105 年。不知道從哪個名字查起，可以點上方排行表裡的名字。</p>
+    <p>「查詢範圍」預設只查你填的名字；選「連同音名字一起查」，結果會多一張「讀音相同的名字」，列出前 100 名裡每個字的讀音（含聲調）都相同的名字，例如查「宜婷」會列出「怡婷」。榜上沒有的同音名字，官方沒有公布人數，所以不會列出。</p>
     <p>按「查詢」後會換成結果畫面。想換名字或條件，按結果標題旁的「修改條件」，或用瀏覽器的上一頁回到這裡，已填的字都會保留。按「分享『怡君』的查詢結果」會複製連結，對方點開會直接看到同樣的結果。</p>
 
     <h3>查詢結果怎麼看</h3>
@@ -272,7 +280,7 @@
       <li>「哪個年代出生的人最常取」：只列出這個名字進過前 10 名的出生年代，沒進過就不會出現這段。</li>
       <li>「更多資訊」：名字裡每個字出現在幾個常見名字裡；有填姓氏、而且這個姓名男女都有人用時，也會列出男女通用姓名的排名。名字完全不在名單裡時，這段會自動展開。</li>
     </ul>
-    <p>名字不在前 100 名時，結果會寫「不超過 X 人」：官方只公布前 100 名的人數，所以用名單最後一名的人數當上限，實際人數可能更少。這類說明和資料出處，都統一列在結果最下方。查詢在你的瀏覽器裡完成，輸入的名字不會送到伺服器；資料來源、版本差異等問題整理在 <a href="/faq#faq-common-name">FAQ</a> 頁。</p>
+    <p>名字不在前 100 名時，結果會寫「至多 X 人」：官方只公布前 100 名的人數，所以用名單最後一名的人數當上限，實際人數可能更少。這類說明和資料出處，都統一列在結果最下方。查詢在你的瀏覽器裡完成，輸入的名字不會送到伺服器；資料來源、版本差異等問題整理在 <a href="/faq#faq-common-name">FAQ</a> 頁。</p>
 
     <div class="tool-crosslinks">
       <h3>你可能也需要…</h3>
