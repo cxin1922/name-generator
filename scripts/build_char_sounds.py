@@ -2,11 +2,13 @@
 """產生菜市場名查詢的「字音表」data/char-sounds.json（2026-12-11）。
 
 用法（從專案根目錄執行）：
-  python scripts/build_char_sounds.py           讀 Unihan、寫出 data/char-sounds.json
+  python scripts/build_char_sounds.py           讀 Unihan、教育部辭典、全字庫（CNS11643）注音，寫出 data/char-sounds.json
   python scripts/build_char_sounds.py --check   只比對，data/char-sounds.json（sounds 與白名單 alt）跟重新算出的內容不同時結束碼 1
 
 來源：Unicode Unihan 資料庫的 Unihan_Readings.txt（kMandarin）與 Unihan_OtherMappings.txt（kBigFive），
 放在 docs/research/caishichang-tool/unihan/（docs/ 不在 git 裡）。授權見 data/LICENSE-unihan.txt（Unicode License V3）。
+另一個來源是數位發展部「CNS11643 中文標準交換碼全字庫」的注音（prop/x/CNS_phonetic.txt）與碼位對照表（map/x/Unicode/CNS2UNICODE_*.txt），
+放在 docs/research/caishichang-tool/cns11643/，授權見 data/LICENSE-cns11643.txt（政府資料開放授權條款第1版），只取每個字的注音做讀音比對。
 
 收錄的字：Big5 常用字與次常用字（約 1.3 萬字）、取名工具字表 data/chars-base.json、菜市場名榜單裡出現過的字、
 Unicode 基本漢字區（U+4E00 到 U+9FFF）裡 Unihan 有 kMandarin 讀音的所有字、教育部辭典裡有讀音的單字（限 U+3400 以上的 CJK 漢字），
@@ -17,7 +19,12 @@ Unicode 基本漢字區（U+4E00 到 U+9FFF）裡 Unihan 有 kMandarin 讀音的
   1. OVERRIDES 手動指定的讀音（人工查證過的）
   2. 辭典裡有這個字：取名工具字表 data/chars-base.json 的讀音若在辭典的讀音裡就用它；
      辭典只有一個讀音就用這個；有多個讀音時，Unihan 的讀音（兩個值時取第二個＝臺灣）若在辭典裡就用它，否則取辭典第一個
-  3. 辭典沒收這個字（多是罕用字、異體字）：取名字表的拼音，再來是 Unihan 的讀音
+  3. 辭典沒收這個字（多是罕用字、異體字）：取名字表的拼音，再來是 Unihan 的讀音，記為 X；再用全字庫（CNS）的注音校正（2026-12-11 使用者核可）：
+     CNS 讀音集合 S 要先扣掉佔位值「ㄇㄡˇ」（全字庫有 3981 個字只有這一個讀音，是佔位用的假值，辭典裡真讀ㄇㄡˇ的只有 某、牡、畝），扣完沒有資料就視為 CNS 沒有這個字。
+     S 存在且 X 在 S 內：維持 X。S 存在但 X 不在 S 內：S 只有一個音就用它；S 有多個音時，Unihan 臺灣值（kMandarin 第二值，只有一值就用那個）若在 S 內就用它，
+     否則取 S 內第一個（全字庫多音字的順序不可靠，只當讀音集合用；走到「取第一個」的都是罕用字）。S 不存在：維持 X。
+     例外：KEEP_CURRENT 裡的字維持 X 不套用 CNS（全字庫與現有讀音不同，待使用者確認）；OVERRIDES 裡的字照 OVERRIDES。
+     辭典有收的字不受 CNS 影響。
 多音字只取一個主要讀音。加 --report 會印出需要人工查證的清單（與上一版不同的字、多音字裡沒取辭典第一個讀音的字）。
 又音、語音（2026-12-11 使用者決定只留「取名有感」的字，其餘不算同音）：辭典裡釋義以「(一)之又音」「(二)之語音」「(一)2.之又音」這類文字開頭的讀音，
 連同它對應的主讀音，扣掉 sounds 裡已選的主要讀音，就是這個字的 alt。但辭典標又音、語音的字有 475 個，全收會出現 馨＝興、和＝翰、耀＝悅 這類怪配對，
@@ -39,6 +46,9 @@ import unicodedata
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UNIHAN = os.path.join(ROOT, 'docs', 'research', 'caishichang-tool', 'unihan')
 MOE = os.path.join(ROOT, 'docs', 'research', 'caishichang-tool', 'moe', 'dict-revised.json.xz')
+CNS = os.path.join(ROOT, 'docs', 'research', 'caishichang-tool', 'cns11643')
+CNS_PHONETIC = os.path.join(CNS, 'prop', 'x', 'CNS_phonetic.txt')
+CNS_MAPS = [os.path.join(CNS, 'map', 'x', 'Unicode', 'CNS2UNICODE_Unicode %s.txt' % n) for n in ('BMP', '2', '3', '15')]
 OUT = os.path.join(ROOT, 'data', 'char-sounds.json')
 
 INITIALS = [('zh', 'ㄓ'), ('ch', 'ㄔ'), ('sh', 'ㄕ'), ('b', 'ㄅ'), ('p', 'ㄆ'), ('m', 'ㄇ'), ('f', 'ㄈ'), ('d', 'ㄉ'),
@@ -143,7 +153,28 @@ OVERRIDES = {
     '禧': 'ㄒㄧ',  # 辭典主音ㄒㄧ（福祉、吉祥），ㄒㄧˇ 標「(一)之又音」
     '儲': 'ㄔㄨˊ',  # 辭典主音ㄔㄨˊ（蓄積、聚集），ㄔㄨˇ 標「(一)之又音」
     '崗': 'ㄍㄤ',  # 辭典主音ㄍㄤ，ㄍㄤˇ 標「(一)之又音」
+    # 以下 4 字辭典沒收，改用全字庫（CNS）的讀音（2026-12-11 使用者核可）
+    '曽': 'ㄗㄥ',  # 全字庫與姓氏用字（曾的異體）
+    '禇': 'ㄔㄨˇ',  # 全字庫與姓氏用字（褚的異體）
+    '鈄': 'ㄊㄡˇ',  # 全字庫與姓氏用字
+    '暸': 'ㄌㄧㄠˇ',  # 全字庫與姓氏用字（瞭的異體）
 }
+
+# 辭典沒收、全字庫（CNS）讀音與現有讀音不同，但維持現有讀音、不套用 CNS 的字，待使用者逐字確認（2026-12-11）
+KEEP_CURRENT = {
+    '俉',  # 全字庫與現有讀音不同，待使用者確認
+    '姫',  # 全字庫與現有讀音不同，待使用者確認
+    '寋',  # 全字庫與現有讀音不同，待使用者確認
+    '欉',  # 全字庫與現有讀音不同，待使用者確認
+    '灍',  # 全字庫與現有讀音不同，待使用者確認
+    '禢',  # 全字庫與現有讀音不同，待使用者確認
+    '芶',  # 全字庫與現有讀音不同，待使用者確認
+    '郄',  # 全字庫與現有讀音不同，待使用者確認
+    '㧱',  # 全字庫與現有讀音不同，待使用者確認
+}
+
+# CNS 裡佔位用的假讀音：3981 個字只有這一個讀音，視為沒資料（辭典裡真讀ㄇㄡˇ的只有 某、牡、畝）
+CNS_PLACEHOLDER = 'ㄇㄡˇ'
 
 
 # 又音、語音白名單（2026-12-11 使用者決定：只留取名有感的字，其餘不算同音）。字 -> 為何保留
@@ -232,13 +263,60 @@ def alt_sounds(chosen, variants):
     return alt
 
 
-def choose(c, base_zy, uni_zy, moe):
+def read_cns():
+    """全字庫（CNS11643）每個字的讀音集合：{ 字: [注音, ...] }（保留檔內順序，但順序不可靠，只當集合用）。
+    注音檔每行「平面-碼位 Tab 注音」，一字多音多行；對照檔每行「碼位 Tab 十六進位 Unicode」，BMP、2、3、15 四個檔合併。
+    佔位值 CNS_PLACEHOLDER 先扣掉，扣完沒有資料的字不收。"""
+    for path in [CNS_PHONETIC] + CNS_MAPS:
+        if not os.path.isfile(path):
+            sys.exit('找不到全字庫（CNS11643）檔案：%s\n請把數位發展部全字庫的 prop 與 map 解壓縮到 %s（見 data/LICENSE-cns11643.txt）' % (path, CNS))
+    code2char = {}
+    for path in CNS_MAPS:
+        with open(path, encoding='ascii') as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    k, u = line.split('\t')
+                    code2char[k] = chr(int(u, 16))
+    out = {}
+    with open(CNS_PHONETIC, encoding='utf-8') as f:
+        for line in f:
+            line = line.rstrip('\r\n')
+            if not line:
+                continue
+            k, v = line.split('\t')
+            ch = code2char.get(k)
+            if ch is None or v == CNS_PLACEHOLDER:
+                continue
+            if v not in out.setdefault(ch, []):
+                out[ch].append(v)
+    return out
+
+
+def cns_fix(c, x, uni_zy, cns):
+    """辭典沒收的字：用全字庫讀音集合校正現有讀音 x。回傳 (注音, 來源)。
+    來源：no-moe（不動）、cns-keep（x 在集合內）、cns-single、cns-unihan、cns-first、keep-current。"""
+    if c in KEEP_CURRENT:
+        return x, 'keep-current'
+    s = cns.get(c)
+    if x is None or not s:
+        return x, 'no-moe'
+    if x in s:
+        return x, 'cns-keep'
+    if len(s) == 1:
+        return s[0], 'cns-single'
+    if uni_zy in s:
+        return uni_zy, 'cns-unihan'
+    return s[0], 'cns-first'
+
+
+def choose(c, base_zy, uni_zy, moe, cns):
     """回傳 (注音, 來源)。"""
     if c in OVERRIDES:
         return OVERRIDES[c], 'override'
     s = moe.get(c)
     if not s:
-        return (base_zy or uni_zy), 'no-moe'
+        return cns_fix(c, base_zy or uni_zy, uni_zy, cns)
     if base_zy in s:
         return base_zy, 'base'
     if len(s) == 1:
@@ -299,6 +377,7 @@ def build():
     # 擴大收錄：基本漢字區裡 Unihan 有讀音的字，加上辭典有讀音的單字（U+3400 以上的 CJK 漢字，排除符號與注音字元）
     chars |= {c for c in mandarin if 0x4E00 <= ord(c) <= 0x9FFF}
     moe = read_moe()
+    cns = read_cns()
     chars |= {c for c in moe if ord(c) >= 0x3400 and unicodedata.category(c) == 'Lo'}
     sounds = {}
     skipped = []
@@ -308,11 +387,11 @@ def build():
         uni_zy = None
         if c in mandarin:
             uni_zy = pinyin_to_zhuyin(mandarin[c][1] if len(mandarin[c]) == 2 else mandarin[c][0])
-        zy, how = choose(c, base_zy, uni_zy, moe)
+        zy, how = choose(c, base_zy, uni_zy, moe, cns)
         if zy is None:
             skipped.append((c, 'no reading'))
             continue
-        detail[c] = (zy, how, base_zy, uni_zy, moe.get(c))
+        detail[c] = (zy, how, base_zy, uni_zy, moe.get(c), base_zy or uni_zy)
         sounds.setdefault(zy, []).append(c)
     # 自我檢查：幾個常見取名用字的讀音一定要對（拼音轉注音規則寫錯會在這裡被擋下）
     expect = {'宜': 'ㄧˊ', '怡': 'ㄧˊ', '婷': 'ㄊㄧㄥˊ', '家': 'ㄐㄧㄚ', '豪': 'ㄏㄠˊ', '君': 'ㄐㄩㄣ', '宇': 'ㄩˇ',
@@ -325,8 +404,18 @@ def build():
               # 不在 Big5 的字（擴大收錄後才查得到）與臺灣讀音另有所指的字
               '微': 'ㄨㄟˊ', '帆': 'ㄈㄢˊ', '伃': 'ㄩˊ', '堃': 'ㄎㄨㄣ',
               # 辭典主音（非又音、非語音），2026-12-11 使用者指正柏後逐字核對
-              '柏': 'ㄅㄛˊ', '濤': 'ㄊㄠˊ', '禧': 'ㄒㄧ', '儲': 'ㄔㄨˊ', '崗': 'ㄍㄤ'}
+              '柏': 'ㄅㄛˊ', '濤': 'ㄊㄠˊ', '禧': 'ㄒㄧ', '儲': 'ㄔㄨˊ', '崗': 'ㄍㄤ',
+              # 辭典沒收、改用全字庫（CNS）讀音的姓氏用字（OVERRIDES）
+              '曽': 'ㄗㄥ', '禇': 'ㄔㄨˇ', '鈄': 'ㄊㄡˇ', '暸': 'ㄌㄧㄠˇ',
+              # 辭典沒收、套用全字庫（CNS）校正後的抽樣（原讀音來自 Unihan 的大陸讀音或拼音轉換，與 CNS 不同）：
+              # 捙、粈、夎、鯏、挀 走「CNS 只有一個音」；鱅、箤 走「CNS 多音、取第一個」（罕用字，順序不可靠，只釘住現狀）
+              '捙': 'ㄧˋ', '粈': 'ㄖㄡˇ', '夎': 'ㄗㄨㄛˋ', '鯏': 'ㄌㄧˋ', '挀': 'ㄅㄛˋ', '鱅': 'ㄖㄨㄥˊ', '箤': 'ㄐㄩˊ',
+              # KEEP_CURRENT 裡的字維持現有讀音（不套用 CNS）
+              '俉': 'ㄨˇ', '郄': 'ㄑㄧㄝˋ', '芶': 'ㄍㄡˇ'}
     rev = {c: k for k, v in sounds.items() for c in v}
+    if KEEP_CURRENT & set(moe):  # KEEP_CURRENT 只對辭典沒收的字有意義
+        print('KEEP_CURRENT 裡有辭典有收的字：', sorted(KEEP_CURRENT & set(moe)))
+        sys.exit(1)
     wrong = {c: (rev.get(c), z) for c, z in expect.items() if rev.get(c) != z}
     if '瑷' not in rev:  # 不指定讀音，只確認有收錄
         wrong['瑷'] = (None, '有收錄')
@@ -355,8 +444,9 @@ def build():
     out = {
         '_說明': '菜市場名查詢的字音表，由 scripts/build_char_sounds.py 產生，不要手改。sounds：每個注音（含聲調）對應讀這個音的字，'
                  '每個字只收一個主要讀音。alt：字對應的其他讀音（教育部辭典標為又音、語音的讀音，以及它們對應的主讀音，扣掉 sounds 裡的主要讀音），'
-                 '比對同音時也算。只存讀音，不存辭典釋義。讀音參考教育部《重編國語辭典修訂本》與 Unicode Unihan 資料庫，'
-                 '授權見 data/LICENSE-moe-dict.txt、data/LICENSE-unihan.txt。',
+                 '比對同音時也算。只存讀音，不存辭典釋義。讀音參考教育部《重編國語辭典修訂本》與 Unicode Unihan 資料庫，辭典沒收的字再用數位發展部 CNS11643 中文標準交換碼全字庫的注音校正'
+                 '（只取注音做比對，不收錄字形、字型或其他屬性；全字庫佔位用的ㄇㄡˇ不採用），'
+                 '授權見 data/LICENSE-moe-dict.txt、data/LICENSE-unihan.txt、data/LICENSE-cns11643.txt。',
         'sounds': {k: ''.join(sounds[k]) for k in sorted(sounds)},
         'alt': {c: alt[c] for c in sorted(alt)},
     }
@@ -378,6 +468,17 @@ def report(old_path):
     firstdiff = [(c, det[c][0], det[c][4]) for c in sorted(common) if c in det and det[c][4] and len(det[c][4]) > 1 and det[c][0] != det[c][4][0]]
     print('\n[多音字裡沒取辭典第一個讀音的常用字] %d 個' % len(firstdiff))
     print('  '.join('%s %s|%s' % (c, z, '/'.join(s)) for c, z, s in firstdiff))
+    # 全字庫（CNS）校正造成的變動：辭典沒收的字，讀音跟校正前（X）不同；來源 cns-first 是「CNS 多音、取第一個」，順序不可靠
+    cnsdiff = [(c, det[c][5], det[c][0], det[c][1]) for c in sorted(det) if det[c][1].startswith('cns-') and det[c][0] != det[c][5]]
+    cnscommon = [x for x in cnsdiff if x[0] in common]
+    cnsfirst = [x for x in cnsdiff if x[3] == 'cns-first']
+    print('\n[全字庫校正造成的變動] 共 %d 字（其中走「CNS 多音、取第一個」%d 字），常用字 %d 個' % (len(cnsdiff), len(cnsfirst), len(cnscommon)))
+    print('  '.join('%s %s>%s(%s)' % x for x in cnscommon))
+    print('\n[全字庫校正：走「CNS 多音、取第一個」的字，請抽查]')
+    print('  '.join('%s %s>%s' % x[:3] for x in cnsfirst))
+    kept = [(c, det[c][0]) for c in sorted(KEEP_CURRENT) if c in det]
+    print('\n[KEEP_CURRENT 維持現有讀音，待使用者確認] %d 字' % len(kept))
+    print('  '.join('%s %s' % x for x in kept))
 
 
 def main():
@@ -387,8 +488,9 @@ def main():
         return
     text = json.dumps(out, ensure_ascii=False, separators=(',', ':')) + '\n'
     n_chars = sum(len(v) for v in out['sounds'].values())
-    print('收錄 %d 字（候選 %d），%d 個讀音；略過 %d 字；另有白名單 alt 的字 %d 個' % (
-        n_chars, total, len(out['sounds']), len(skipped), len(out['alt'])))
+    print('收錄 %d 字（候選 %d），%d 個讀音；略過 %d 字；另有白名單 alt 的字 %d 個；辭典沒收、經全字庫校正改讀音的字 %d 個' % (
+        n_chars, total, len(out['sounds']), len(skipped), len(out['alt']),
+        sum(1 for d in build.detail.values() if d[1].startswith('cns-') and d[0] != d[5])))
     if skipped:
         print('略過的字（最多列 30 個）：', ' '.join('%s(%s)' % x for x in skipped[:30]))
     if '--check' in sys.argv:
