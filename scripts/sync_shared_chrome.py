@@ -51,6 +51,7 @@ BLOCKS = {
     "HEADER": "header.html",
     "FOOTER": "footer.html",
     "FAVTABS": "favtabs.html",
+    "GA4": "ga4.html",
 }
 
 # 頁面有這些元素卻沒有對應標記時，提醒可能是漏標
