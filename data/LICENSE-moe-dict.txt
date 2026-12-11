@@ -1,0 +1,10 @@
+字音表（data/char-sounds.json）的讀音，臺灣讀音部分參考：
+
+教育部《重編國語辭典修訂本》
+編者：教育部國語推行委員會（現併入國家教育研究院語文教育及編譯研究中心）
+授權：創用 CC 姓名標示-禁止改作 3.0 臺灣版
+公眾授權網：https://language.moe.gov.tw/001/Upload/Files/site_content/M0001/respub/index.html
+
+本站只逐字查閱辭典記載的讀音（注音），整理成「字對讀音」的對照表，用來比對名字的讀音是否相同；
+不收錄、不散布辭典的釋義、例詞等本文。辭典本文的著作權仍為教育部所有。
+讀音另有部分參考 Unicode Unihan 資料庫，授權見 data/LICENSE-unihan.txt。

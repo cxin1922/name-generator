@@ -55,7 +55,8 @@
   let data = null;
   let idx = null;
   let loadPromise = null;
-  let soundMap = null; // 字 -> 注音（含聲調）
+  let soundMap = null; // 字 -> 主要讀音（注音含聲調）
+  let altMap = null; // 字 -> 其他也算同音的讀音陣列（只有白名單內兩種唸法都常聽到的字，例如柏、濤），沒有的字不在裡面
   let soundPromise = null;
 
   // ---------- 工具函式 ----------
@@ -150,7 +151,7 @@
     return loadPromise;
   }
 
-  // 字音表：{ sounds: { "ㄧˊ": "宜怡…" } }，載入後翻成「字 -> 注音」
+  // 字音表：{ sounds: { "ㄧˊ": "宜怡…" }, alt: { "柏": ["ㄅㄛˊ"] } }，載入後翻成「字 -> 主要讀音」與「字 -> 其他讀音」
   function loadSounds() {
     if (!soundPromise) {
       soundPromise = fetch(SOUNDS_URL)
@@ -161,6 +162,9 @@
         .then((d) => {
           const m = new Map();
           Object.keys(d.sounds).forEach((zy) => Array.from(d.sounds[zy]).forEach((ch) => m.set(ch, zy)));
+          const a = new Map();
+          Object.keys(d.alt || {}).forEach((ch) => a.set(ch, d.alt[ch]));
+          altMap = a;
           soundMap = m;
           return m;
         })
@@ -172,15 +176,48 @@
     return soundPromise;
   }
 
-  // 一串字的讀音。查得到回傳 { zy: [注音…] }，有字查不到回傳 { missing: 那個字 }
+  // 一串字的讀音。查得到回傳 { zy: [主要讀音…], sets: [該字所有算同音的讀音…] }，有字查不到回傳 { missing: 那個字 }
   function soundsOf(text) {
     const zy = [];
+    const sets = [];
     for (const ch of Array.from(text)) {
       const s = soundMap.get(ch);
       if (!s) return { missing: ch };
       zy.push(s);
+      const alt = altMap && altMap.get(ch);
+      sets.push(alt ? [s].concat(alt) : [s]);
     }
-    return { zy };
+    return { zy, sets };
+  }
+
+  // 同音：字數相同，而且每個位置兩字的讀音（主要讀音加又音、語音）至少有一個相同
+  function sameSoundSets(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!a[i].some((z) => b[i].indexOf(z) >= 0)) return false;
+    }
+    return true;
+  }
+
+  // 只靠又音才同音的位置要說明，例如「柏也唸ㄅㄞˇ，與「百」同音」；兩字相同或主要讀音相同的位置不說明。
+  // a 是查詢的名字、b 是列出的名字（都不含姓）。用到又音的字是「又音裡有對方主要讀音」的那個字；多個位置用「；」連接，沒有要說明的回傳空字串。
+  function altNote(a, b) {
+    const x = Array.from(a);
+    const y = Array.from(b);
+    const out = [];
+    for (let i = 0; i < x.length && i < y.length; i++) {
+      const p = x[i];
+      const q = y[i];
+      if (norm(p) === norm(q)) continue;
+      const sp = soundMap.get(p);
+      const sq = soundMap.get(q);
+      if (sp === sq) continue;
+      const ap = (altMap && altMap.get(p)) || [];
+      const aq = (altMap && altMap.get(q)) || [];
+      if (ap.indexOf(sq) >= 0) out.push(p + "也唸" + sq + "，與「" + q + "」同音");
+      else if (aq.indexOf(sp) >= 0) out.push(q + "也唸" + sp + "，與「" + p + "」同音");
+    }
+    return out.join("；");
   }
 
   // ---------- 輸入檢查 ----------
@@ -225,7 +262,7 @@
     redup: "疊字名字排行只有民國 112 年有統計。",
     chars: "用字是本站依前 100 名名單數出來的，只算出現在幾個名字裡，不是全國用字統計。",
     unisex: "男女通用姓名是男生、女生人數各占 40% 至 60% 的姓名。",
-    homo: "讀音相同是指每個字的讀音（含聲調）都一樣。多音字只取一種常見唸法，可能跟你的唸法不同；字音資料來自 Unicode Unihan 資料庫。",
+    homo: "讀音相同是指每個字的讀音（含聲調）都一樣；少數兩種唸法都常聽到的字（例如「柏」唸ㄅㄛˊ或ㄅㄞˇ）兩種都算。其他多音字只取一種常見唸法，可能跟你的唸法不同；讀音以教育部《重編國語辭典修訂本》為準，另參考 Unicode Unihan 資料庫。",
   };
   const NOTE_ORDER = ["alive", "cap", "unisex", "trend", "decade", "f112", "redup", "homo"]; // chars 放在收合區裡；unisex 只在結論卡用到時列在這裡
 
@@ -400,7 +437,7 @@
     return { html: cardHtml("cn-card-full", "「" + full + "」同名同姓有多少人", body, "cn-verdict"), usedUnisex };
   }
 
-  // 「讀音相同的名字」：只在選了「連同音名字一起查」時出現。逐字比對注音（含聲調），只看所選版本的前 100 名。
+  // 「讀音相同的名字」：只在選了「連同音名字一起查」時出現。逐字比對注音（含聲調），每個字的主要讀音與又音、語音都算（sameSoundSets），只看所選版本的前 100 名。
   // 名字榜列出讀音相同的名字；有填姓氏時，同名同姓榜另外列出同姓、名字讀音相同的姓名。
   function homoCard(surname, given, v, info) {
     const heading = "讀音相同的名字";
@@ -411,11 +448,10 @@
     }
     useSource(v);
     notes.add("homo");
-    const key = mine.zy.join(" ");
     const gs = gendersShown();
     const sameSound = (s) => {
       const r = soundsOf(s);
-      return !r.missing && r.zy.join(" ") === key;
+      return !r.missing && sameSoundSets(mine.sets, r.sets);
     };
     const byGiven = {};
     const byFull = {};
@@ -423,7 +459,7 @@
     gs.forEach((g) => {
       byGiven[g] = [];
       data.ed[v][info.mode][g].forEach((row, i) => {
-        if (norm(row[0]) !== norm(given) && sameSound(row[0])) byGiven[g].push({ name: row[0], rank: i + 1, count: row[1] });
+        if (norm(row[0]) !== norm(given) && sameSound(row[0])) byGiven[g].push({ name: row[0], s: "", n: row[0], rank: i + 1, count: row[1], note: altNote(given, row[0]) });
       });
       byFull[g] = [];
       if (!surname) return;
@@ -431,7 +467,7 @@
         const a = Array.from(row[0]);
         const rest = a.slice(sl).join("");
         if (norm(a.slice(0, sl).join("")) === norm(surname) && norm(rest) !== norm(given) && sameSound(rest)) {
-          byFull[g].push({ name: row[0], rank: i + 1, count: row[1] });
+          byFull[g].push({ name: row[0], s: a.slice(0, sl).join(""), n: rest, rank: i + 1, count: row[1], note: altNote(given, rest) });
         }
       });
     });
@@ -440,8 +476,11 @@
       gs.forEach((g) => {
         const rows = byG[g];
         if (rows.length) {
-          h += (gs.length > 1 ? '<p class="cn-homo-sound">' + GW[g] + "</p>" : "") + '<ul class="cn-homo-list">' +
-            rows.map((r) => "<li><strong>" + esc(r.name) + "</strong> <small>第 " + r.rank + " 名，" + fmt(r.count) + " 人</small></li>").join("") + "</ul>";
+          // 名字連到它自己的查詢結果：名字榜的名字不帶姓，同名同姓榜的姓名帶姓；性別用它所在的榜，版本與比對範圍沿用目前的
+          h += (gs.length > 1 ? '<p class="cn-homo-sound">' + GW[g] + "：如下</p>" : "") + '<ul class="cn-homo-list">' +
+            rows.map((r) => '<li><a class="cn-homo-link" href="' + esc(location.pathname + queryHash(r.s, r.n, g)) + '" data-s="' + esc(r.s) +
+              '" data-n="' + esc(r.n) + '" data-g="' + g + '"><strong>' + esc(r.name) + "</strong></a> <small>第 " + r.rank + " 名，" + fmt(r.count) + " 人</small>" +
+              (r.note ? "<br><small>（" + esc(r.note) + "）</small>" : "") + "</li>").join("") + "</ul>";
         } else if (gs.length > 1) {
           h += '<p class="cn-homo-sound">' + GW[g] + "：沒有</p>";
         }
@@ -610,19 +649,24 @@
   }
 
   // 改網址 # 參數時要保留 history.state（createViewHistory 記的 ngView／ngDepth／ngSid），不能傳 null。
+  // 查詢條件寫成 # 參數；比對範圍、資料版本沿用目前的選擇
+  function queryHash(surname, given, gender) {
+    const params = new URLSearchParams();
+    params.set("q", given);
+    if (surname) params.set("s", surname);
+    if (gender !== "any") params.set("g", gender);
+    if (state.match === "homo") params.set("h", "1");
+    if (state.edition !== DEFAULT_EDITION) params.set("v", state.edition);
+    return "#" + params.toString();
+  }
+
   function writeHash(q) {
     const base = location.pathname + location.search;
     if (!q) {
       if (location.hash) history.replaceState(history.state, "", base);
       return;
     }
-    const params = new URLSearchParams();
-    params.set("q", q.given);
-    if (q.surname) params.set("s", q.surname);
-    if (state.gender !== "any") params.set("g", state.gender);
-    if (state.match === "homo") params.set("h", "1");
-    if (state.edition !== DEFAULT_EDITION) params.set("v", state.edition);
-    history.replaceState(history.state, "", base + "#" + params.toString());
+    history.replaceState(history.state, "", base + queryHash(q.surname, q.given, state.gender));
   }
 
   // 在所有版本的名單裡找跟輸入（台／臺視為相同）一致的名字，回傳官方寫法；找不到就照輸入。
@@ -811,6 +855,17 @@
     setGender(btn.dataset.gender);
     setEdition(DEFAULT_EDITION);
     runQuery("", btn.dataset.name);
+  });
+
+  // 「讀音相同的名字」裡的名字：一般點擊直接在頁面內查那個名字；Ctrl、Cmd、Shift 或中鍵點擊照瀏覽器預設（開新分頁）
+  document.addEventListener("click", (ev) => {
+    const a = ev.target.closest("a.cn-homo-link");
+    if (!a || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+    ev.preventDefault();
+    input.value = a.dataset.n;
+    surnameInput.value = a.dataset.s;
+    setGender(a.dataset.g);
+    runQuery(a.dataset.s, a.dataset.n);
   });
 
   const rankToggle = $("cn-rank-toggle");

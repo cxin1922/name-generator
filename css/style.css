@@ -2896,3 +2896,11 @@ main h1[tabindex="-1"]:focus {
   font-size: 15px;
   color: var(--color-ink-soft);
 }
+
+/* 名字不用紅色（有人介意名字寫成紅字），沿用內文顏色、靠底線看出可以點 */
+.cn-homo-link,
+.cn-homo-link:hover {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
