@@ -44,7 +44,8 @@
   let lastSoundTags = [];    // 跟 lastCandidates 一一對應：{ level, ch }；這批沒有做發音比對時為 null
   let lastSummary = null;    // 結果上方的發音比對說明 { noMatch: [字], noClose }；這批沒有做發音比對時為 null
 
-  // 中文字 -> 去聲調拼音，取自 data/chars-base.json。第一次用到中文名字欄位時才載入。
+  // 中文字 -> 去聲調拼音陣列（多數只有一個；少數多音字有兩個），由 data/char-sounds.json 的注音轉成。
+  // 第一次用到中文名字欄位時才載入。
   let charMap = null;
   let charMapPromise = null;
   let charMapFailed = false;
@@ -125,11 +126,35 @@
   const INITIAL_GROUPS = [[["j", "zh"], 1], [["j", "zh", "q"], 0.8], [["s", "sh"], 0.8]];
   const APICAL = new Set(["zh", "ch", "sh", "r", "z", "c", "s"]);
 
-  // 去掉聲調符號，保留 ü 的兩點。
-  function stripTone(p) {
-    return String(p).trim().toLowerCase().normalize("NFD")
-      .replace(/[̀-ͯ]/g, (m) => (m === "̈" ? m : ""))
-      .normalize("NFC");
+  const ZHUYIN_INITIALS = {
+    "ㄅ": "b", "ㄆ": "p", "ㄇ": "m", "ㄈ": "f", "ㄉ": "d", "ㄊ": "t", "ㄋ": "n", "ㄌ": "l", "ㄍ": "g", "ㄎ": "k", "ㄏ": "h",
+    "ㄐ": "j", "ㄑ": "q", "ㄒ": "x", "ㄓ": "zh", "ㄔ": "ch", "ㄕ": "sh", "ㄖ": "r", "ㄗ": "z", "ㄘ": "c", "ㄙ": "s",
+  };
+  // 注音韻母 -> [接在聲母後面的拼音, 沒有聲母時的拼音]
+  const ZHUYIN_FINALS = {
+    "ㄚ": ["a", "a"], "ㄛ": ["o", "o"], "ㄜ": ["e", "e"], "ㄞ": ["ai", "ai"], "ㄟ": ["ei", "ei"], "ㄠ": ["ao", "ao"],
+    "ㄡ": ["ou", "ou"], "ㄢ": ["an", "an"], "ㄣ": ["en", "en"], "ㄤ": ["ang", "ang"], "ㄥ": ["eng", "eng"], "ㄦ": ["er", "er"],
+    "ㄧ": ["i", "yi"], "ㄧㄚ": ["ia", "ya"], "ㄧㄛ": ["io", "yo"], "ㄧㄝ": ["ie", "ye"], "ㄧㄞ": ["iai", "yai"],
+    "ㄧㄠ": ["iao", "yao"], "ㄧㄡ": ["iu", "you"], "ㄧㄢ": ["ian", "yan"], "ㄧㄣ": ["in", "yin"], "ㄧㄤ": ["iang", "yang"],
+    "ㄧㄥ": ["ing", "ying"],
+    "ㄨ": ["u", "wu"], "ㄨㄚ": ["ua", "wa"], "ㄨㄛ": ["uo", "wo"], "ㄨㄞ": ["uai", "wai"], "ㄨㄟ": ["ui", "wei"],
+    "ㄨㄢ": ["uan", "wan"], "ㄨㄣ": ["un", "wen"], "ㄨㄤ": ["uang", "wang"], "ㄨㄥ": ["ong", "weng"],
+    "ㄩ": ["ü", "yu"], "ㄩㄝ": ["üe", "yue"], "ㄩㄢ": ["üan", "yuan"], "ㄩㄣ": ["ün", "yun"], "ㄩㄥ": ["iong", "yong"],
+  };
+
+  // 注音轉成不含聲調的漢語拼音（splitSyllable 吃的寫法）；轉不了回傳空字串。
+  function zhuyinToPinyin(zhuyin) {
+    let rest = String(zhuyin).replace(/[˙ˊˇˋ]/g, "");
+    const initial = ZHUYIN_INITIALS[rest.charAt(0)] || "";
+    if (initial) rest = rest.slice(1);
+    // ㄓㄔㄕㄖㄗㄘㄙ 單獨成音節時，拼音補 i。
+    if (rest === "") return APICAL.has(initial) ? initial + "i" : "";
+    if (!Object.prototype.hasOwnProperty.call(ZHUYIN_FINALS, rest)) return "";
+    const [afterInitial, alone] = ZHUYIN_FINALS[rest];
+    if (!initial) return alone;
+    // j、q、x 後面的 ü 寫成 u。
+    const umlautAsU = initial === "j" || initial === "q" || initial === "x";
+    return initial + (umlautAsU ? afterInitial.replace("ü", "u") : afterInitial);
   }
 
   // 拼音音節拆成 [聲母, 韻母]：y、w 開頭還原成零聲母加介音，j、q、x 後的 u 還原成 ü。
@@ -207,21 +232,37 @@
     return 0;
   }
 
+  // 字音表：sounds 是「注音 -> 讀這個音的字」，alt 是兩種唸法都算的少數字「字 -> 另外的注音」。
+  function buildCharMap(data) {
+    const map = new Map();
+    const add = (ch, zhuyin) => {
+      const py = zhuyinToPinyin(zhuyin);
+      if (!SYLLABLE_RE.test(py)) return;
+      const list = map.get(ch);
+      if (!list) map.set(ch, [py]);
+      else if (list.indexOf(py) < 0) list.push(py);
+    };
+    const sounds = (data && data.sounds) || {};
+    Object.keys(sounds).forEach((zhuyin) => {
+      if (typeof sounds[zhuyin] !== "string") return;
+      Array.from(sounds[zhuyin]).forEach((ch) => add(ch, zhuyin));
+    });
+    const alt = (data && data.alt) || {};
+    Object.keys(alt).forEach((ch) => {
+      if (Array.isArray(alt[ch])) alt[ch].forEach((zhuyin) => add(ch, zhuyin));
+    });
+    return map;
+  }
+
   function ensureCharMap() {
     if (charMapPromise) return charMapPromise;
-    charMapPromise = fetch("../data/chars-base.json")
+    charMapPromise = fetch("../data/char-sounds.json")
       .then((r) => {
         if (!r.ok) throw new Error("HTTP " + r.status);
         return r.json();
       })
       .then((data) => {
-        const map = new Map();
-        (data && Array.isArray(data.chars) ? data.chars : []).forEach((c) => {
-          if (!c || typeof c.char !== "string" || typeof c.pinyin !== "string") return;
-          const py = stripTone(c.pinyin);
-          if (SYLLABLE_RE.test(py) && !map.has(c.char)) map.set(c.char, py);
-        });
-        charMap = map;
+        charMap = buildCharMap(data);
       })
       .catch(() => {
         charMapFailed = true;
@@ -229,15 +270,15 @@
     return charMapPromise;
   }
 
-  // 拆出中文名字裡查得到拼音的字（usable，保留在名字裡的位置）與查不到的字（missing，不重複）。
+  // 拆出中文名字裡查得到讀音的字（usable，保留在名字裡的位置）與查不到的字（missing，不重複）。
+  // readings 是這個字每個讀音拆成的 [聲母, 韻母]。
   function analyzeZhName(text) {
     const usable = [];
     const missing = [];
     Array.from(text).forEach((ch, idx) => {
-      const py = charMap ? charMap.get(ch) : undefined;
-      if (py) {
-        const [ini, rime] = splitSyllable(py);
-        usable.push({ ch, idx, ini, rime });
+      const pinyins = charMap ? charMap.get(ch) : undefined;
+      if (pinyins) {
+        usable.push({ ch, idx, readings: pinyins.map((py) => splitSyllable(py)) });
       } else if (missing.indexOf(ch) < 0) {
         missing.push(ch);
       }
@@ -247,6 +288,7 @@
 
   // 名字裡任一個字對英文名第一個音節。firsts 是這個英文名第一個音節可用的讀法
   // （多數只有一個；R、Z、TH 開頭的名字見資料檔的 firstSounds），每個字取結果最好的讀法。
+  // 中文多音字（readings 有兩個以上）同樣每個讀音都比，取該字結果最好的那個。
   // 回傳 { level, ch, first }：
   // level 取各字最高；對到的字在同一級裡優先名字的第一個字，其次聲母加韻母分數高者，再其次位置在前者。
   // first 表示名字的第一個字在這一級對得上（同一級裡排前面）。
@@ -260,18 +302,20 @@
     zhChars.forEach((z) => {
       let level = LEVEL_NONE;
       let score = 0;
-      syllables.forEach(([ei, er], i) => {
-        const si = initialScore(z.ini, ei);
-        const sr = rimeScore(z.rime, er, z.ini, ei);
-        // 第二個以後是另加的讀法（Z、R 對 ㄖ 本來就只是接近），韻母完全一樣才算發音接近。
-        const closeAt = i === 0 ? 0.6 : 1;
-        let lv = si >= 0.8 ? (sr >= closeAt ? LEVEL_CLOSE : LEVEL_NEAR) : LEVEL_NONE;
-        if (lv === LEVEL_NEAR && z.ini === "" && ei === "" && z.rime.charAt(0) !== er.charAt(0)) lv = LEVEL_NONE;
-        const total = Math.round((si + sr) * 100) / 100;
-        if (lv > level || (lv === level && total > score)) {
-          level = lv;
-          score = total;
-        }
+      z.readings.forEach(([ini, rime]) => {
+        syllables.forEach(([ei, er], i) => {
+          const si = initialScore(ini, ei);
+          const sr = rimeScore(rime, er, ini, ei);
+          // 第二個以後是另加的讀法（Z、R 對 ㄖ 本來就只是接近），韻母完全一樣才算發音接近。
+          const closeAt = i === 0 ? 0.6 : 1;
+          let lv = si >= 0.8 ? (sr >= closeAt ? LEVEL_CLOSE : LEVEL_NEAR) : LEVEL_NONE;
+          if (lv === LEVEL_NEAR && ini === "" && ei === "" && rime.charAt(0) !== er.charAt(0)) lv = LEVEL_NONE;
+          const total = Math.round((si + sr) * 100) / 100;
+          if (lv > level || (lv === level && total > score)) {
+            level = lv;
+            score = total;
+          }
+        });
       });
       levels.push(level);
       const cand = { level, ch: z.ch, idx: z.idx, score };
@@ -767,7 +811,7 @@
     return "「" + list.join("、") + "」";
   }
 
-  // 中文名字欄位下方的說明：字庫查不到的字點名提示。資料還沒載入完成時先不顯示。
+  // 中文名字欄位下方的說明：讀音查不到的字點名提示。資料還沒載入完成時先不顯示。
   function zhNoticeText() {
     if (!state.zhName) return "";
     if (charMapFailed) return "發音比對資料載入失敗，這次不會依中文名字比對，請重新整理頁面再試。";
@@ -775,10 +819,9 @@
     const { usable, missing } = analyzeZhName(state.zhName);
     if (missing.length === 0) return "";
     if (usable.length === 0) {
-      return quoteChars(missing) + "目前無法比對（本站字庫沒有" + (missing.length > 1 ? "這些" : "這個") +
-        "字），這次不會依中文名字找發音相近的名字。";
+      return quoteChars(missing) + "的讀音查不到，這次不會依中文名字找發音相近的名字。";
     }
-    return quoteChars(missing) + "目前無法比對，會用其餘的字比對。";
+    return quoteChars(missing) + "的讀音查不到，會用其餘的字比對。";
   }
 
   function updateZhNotice() {
@@ -830,7 +873,7 @@
     });
   }
 
-  // 有填中文名字時先等字庫載入，再決定這批要不要做發音比對；沒填時跟第一階段的抽樣完全相同。
+  // 有填中文名字時先等字音表載入，再決定這批要不要做發音比對；沒填時跟第一階段的抽樣完全相同。
   async function runGeneration() {
     if (names.length === 0 || !viewHistory || generating) return;
     generating = true;
@@ -845,10 +888,10 @@
         } else {
           const { usable, missing } = analyzeZhName(state.zhName);
           if (usable.length === 0) {
-            pre.push(quoteChars(missing) + "目前無法比對，這次沒有依中文名字比對");
+            pre.push(quoteChars(missing) + "的讀音查不到，這次沒有依中文名字比對");
           } else {
             zhChars = usable;
-            if (missing.length > 0) pre.push(quoteChars(missing) + "目前無法比對，已用其餘的字比對");
+            if (missing.length > 0) pre.push(quoteChars(missing) + "的讀音查不到，已用其餘的字比對");
           }
         }
       }
