@@ -2,6 +2,7 @@
 .env.*
 secrets/
 NOTES.md
+CLAUDE.md
 docs/
 .claude/
 articles/*.md
