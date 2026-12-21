@@ -76,7 +76,7 @@
     { "id": "dragon", "label": "龍", "favorGroups": ["水", "王玉"], "avoidGroups": [] },
     { "id": "snake", "label": "蛇", "favorGroups": ["宀", "艸"], "avoidGroups": ["人"] },
     { "id": "horse", "label": "馬", "favorGroups": ["艸", "禾米"], "avoidGroups": ["宀"] },
-    { "id": "goat", "label": "羊", "favorGroups": ["艸", "宀", "禾米"], "avoidGroups": ["人"] },
+    { "id": "goat", "label": "羊", "favorGroups": ["艸", "宀", "禾米"], "avoidGroups": ["王玉"] },
     { "id": "monkey", "label": "猴", "favorGroups": ["木", "山", "人"], "avoidGroups": [] },
     { "id": "rooster", "label": "雞", "favorGroups": ["禾米", "艸"], "avoidGroups": ["羊"] },
     { "id": "dog", "label": "狗", "favorGroups": ["人", "宀"], "avoidGroups": ["金"] },
