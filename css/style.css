@@ -2940,3 +2940,51 @@ main h1[tabindex="-1"]:focus {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* 內文裡的程式碼與長網址可以斷行，避免手機寬度左右捲動（privacy.html 的統計程式網址） */
+.article-page code {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 筆名產生器（pen-name/，2026-12-22 新增，只放這頁專用的樣式；其餘沿用既有 class） ---------- */
+
+/* 本名的姓、名兩格排一列。 */
+.pen-own-row {
+  display: flex;
+  gap: 12px;
+}
+
+.pen-own-row > div {
+  flex: 0 1 200px;
+  min-width: 0;
+}
+
+/* 收藏標籤第 5 個（筆名）加進來後，手機寬度放不下橫排的「名稱＋數字」，名稱會被擠成一字一行、360 寬時最左邊還會超出畫面。
+   改成 5 個等寬、名稱在上數字在下。 */
+@media (max-width: 560px) {
+  .fav-tabs,
+  body.fav-drawer-open .fav-tabs {
+    left: 8px;
+    right: 8px;
+  }
+
+  .fav-tab {
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 7px 0 8px;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+
+  /* 標籤變高（約 53px），讓開的距離跟著加大 */
+  body:has(.fav-tabs) {
+    padding-bottom: 57px;
+  }
+
+  body:has(.fav-tabs) .back-to-top {
+    bottom: calc(57px + 16px + env(safe-area-inset-bottom, 0px));
+  }
+}

@@ -253,6 +253,14 @@ const NG = (function () {
       dir: "pet-name",
       meaningFallback: "",
     },
+    // 筆名產生器：meaningSummary 放字義、由來或詩詞原句，pinyin 放注音（js/pen-name.js 一定會填 meaningSummary）。
+    // shareFields：分享網址只帶這些欄位（筆名只傳名字，打開時再查回資料），沒填的工具照舊帶整筆收藏。
+    pen: {
+      label: "筆名",
+      dir: "pen-name",
+      meaningFallback: "",
+      shareFields: ["name"],
+    },
   };
   // pageTool：目前所在的工具頁；viewTool：抽屜目前顯示哪個工具的收藏（由側邊標籤切換）。
   const favState = { pageTool: null, viewTool: null };
@@ -663,7 +671,9 @@ const NG = (function () {
     shareBtn.className = "icon-btn";
     shareBtn.textContent = "分享";
     shareBtn.addEventListener("click", () => {
-      copyText(buildShareUrl(c, tool), "分享連結已複製，貼給朋友就能看到「" + c.fullName + "」");
+      const fields = FAV_TOOLS[tool].shareFields;
+      const shared = fields ? Object.fromEntries(fields.map((k) => [k, c[k]])) : c;
+      copyText(buildShareUrl(shared, tool), "分享連結已複製，貼給朋友就能看到「" + c.fullName + "」");
     });
     actions.appendChild(shareBtn);
 

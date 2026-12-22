@@ -42,6 +42,14 @@
       "footerLabel": "寵物名字產生器",
       "favKey": "pet",
       "favLabel": "寵物名字"
+    },
+    {
+      "slug": "pen-name",
+      "url": "/pen-name/",
+      "navLabel": "筆名產生器",
+      "footerLabel": "筆名產生器",
+      "favKey": "pen",
+      "favLabel": "筆名"
     }
   ]
 }
