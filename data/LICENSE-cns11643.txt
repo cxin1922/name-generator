@@ -1,4 +1,4 @@
-字音表（data/char-sounds.json）辭典沒收的字，讀音另參考：
+﻿字音表（data/char-sounds.json）辭典沒收的字，讀音另參考：
 
 數位發展部「CNS11643中文標準交換碼全字庫」
 來源：數位發展部，CNS11643中文標準交換碼全字庫網站 https://www.cns11643.gov.tw/
