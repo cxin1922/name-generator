@@ -110,31 +110,61 @@
         </div>
       </div>
 
+      <div id="change-fields" hidden>
+        <div class="field-group">
+          <p class="field-hint" id="own-hint">本名只在瀏覽器裡處理，不會上傳。保留的字越多，越容易被熟人認出來。</p>
+          <div class="pen-own-row">
+            <div>
+              <label class="field-label" for="own-surname">姓（選填）</label>
+              <input type="text" id="own-surname" class="zh-name-input" autocomplete="off" spellcheck="false" aria-describedby="own-hint own-limit">
+            </div>
+            <div>
+              <label class="field-label" for="own-given">名</label>
+              <input type="text" id="own-given" class="zh-name-input" autocomplete="off" spellcheck="false" aria-describedby="own-hint own-limit">
+            </div>
+          </div>
+          <p class="field-hint" id="own-limit">只收中文字，姓最多 2 個字，名最多 3 個字，更長的姓名和英文名目前不支援。</p>
+        </div>
+
+        <div class="field-group">
+          <span class="field-label" id="way-label">變化方式</span>
+          <p class="field-hint" id="way-hint">保留部分字會留下一些字，再疊字或配上新字詞。換同音字包含聲調不同的字。查不到能換的字時，會改用其他方式。</p>
+          <div class="option-row" id="way-row" role="group" aria-labelledby="way-label" aria-describedby="way-hint">
+            <button type="button" class="option-btn active" data-value="any" aria-pressed="true">不限</button>
+            <button type="button" class="option-btn" data-value="keep" aria-pressed="false">保留部分字</button>
+            <button type="button" class="option-btn" data-value="sound" aria-pressed="false">換同音字</button>
+            <button type="button" class="option-btn" data-value="mean" aria-pressed="false">換成意思相近的字</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 風格、字數兩種取法共用 -->
+      <div class="field-group" id="style-field">
+        <span class="field-label" id="style-label">風格</span>
+        <p class="field-hint" id="style-hint">可複選。文青清新安靜，古風有仙氣和詩意，可愛是疊字、動物和點心，搞笑是諧音和自嘲，霸氣開闊有力，中二是暗夜、封印和誇張稱號。</p>
+        <div class="option-row" id="style-row" role="group" aria-labelledby="style-label" aria-describedby="style-hint">
+          <button type="button" class="option-btn active" data-value="any" aria-pressed="true" title="一批 5 個來自 5 種不同風格">不限</button>
+          <button type="button" class="option-btn" data-value="0" aria-pressed="false" title="例如：淺夏、餘溫">文青</button>
+          <button type="button" class="option-btn" data-value="1" aria-pressed="false" title="例如：眠雲、釣雪">古風</button>
+          <button type="button" class="option-btn" data-value="2" aria-pressed="false" title="例如：胖啾、可頌">可愛</button>
+          <button type="button" class="option-btn" data-value="3" aria-pressed="false" title="例如：郝累、明天寫">搞笑</button>
+          <button type="button" class="option-btn" data-value="4" aria-pressed="false" title="例如：踏浪、燎原">霸氣</button>
+          <button type="button" class="option-btn" data-value="5" aria-pressed="false" title="例如：蝕月、左眼封印">中二</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <span class="field-label" id="len-label">字數</span>
+        <p class="field-hint" id="len-hint" hidden>搞笑沒有二字的變化。</p>
+        <div class="option-row" id="len-row" role="group" aria-labelledby="len-label" aria-describedby="len-hint">
+          <button type="button" class="option-btn active" data-value="0" aria-pressed="true">不限</button>
+          <button type="button" class="option-btn" data-value="2" aria-pressed="false">二字</button>
+          <button type="button" class="option-btn" data-value="3" aria-pressed="false">三字</button>
+          <button type="button" class="option-btn" data-value="4" aria-pressed="false">四字</button>
+        </div>
+      </div>
+
       <div id="think-fields">
-        <div class="field-group">
-          <span class="field-label" id="style-label">風格</span>
-          <p class="field-hint" id="style-hint">可複選。文青清新安靜，古風有仙氣和詩意，可愛是疊字、動物和點心，搞笑是諧音和自嘲，霸氣開闊有力，中二是暗夜、封印和誇張稱號。</p>
-          <div class="option-row" id="style-row" role="group" aria-labelledby="style-label" aria-describedby="style-hint">
-            <button type="button" class="option-btn active" data-value="any" aria-pressed="true" title="一批 5 個來自 5 種不同風格">不限</button>
-            <button type="button" class="option-btn" data-value="0" aria-pressed="false" title="例如：淺夏、餘溫">文青</button>
-            <button type="button" class="option-btn" data-value="1" aria-pressed="false" title="例如：眠雲、釣雪">古風</button>
-            <button type="button" class="option-btn" data-value="2" aria-pressed="false" title="例如：胖啾、可頌">可愛</button>
-            <button type="button" class="option-btn" data-value="3" aria-pressed="false" title="例如：郝累、明天寫">搞笑</button>
-            <button type="button" class="option-btn" data-value="4" aria-pressed="false" title="例如：踏浪、燎原">霸氣</button>
-            <button type="button" class="option-btn" data-value="5" aria-pressed="false" title="例如：蝕月、左眼封印">中二</button>
-          </div>
-        </div>
-
-        <div class="field-group">
-          <span class="field-label" id="len-label">字數</span>
-          <div class="option-row" id="len-row" role="group" aria-labelledby="len-label">
-            <button type="button" class="option-btn active" data-value="0" aria-pressed="true">不限</button>
-            <button type="button" class="option-btn" data-value="2" aria-pressed="false">二字</button>
-            <button type="button" class="option-btn" data-value="3" aria-pressed="false">三字</button>
-            <button type="button" class="option-btn" data-value="4" aria-pressed="false">四字</button>
-          </div>
-        </div>
-
         <div class="field-group">
           <span class="field-label" id="form-label">形式</span>
           <p class="field-hint" id="form-hint">像人名有姓，像詞語沒有姓，疊字有相鄰的兩個字相同。</p>
@@ -168,34 +198,6 @@
           <label class="field-label" for="want-char">想放進的字（選填）</label>
           <p class="field-hint" id="want-char-hint">填一個中文字，每個名字都會有這個字。</p>
           <input type="text" id="want-char" class="zh-name-input" placeholder="例如：晴" autocomplete="off" aria-describedby="want-char-hint">
-        </div>
-      </div>
-
-      <div id="change-fields" hidden>
-        <div class="field-group">
-          <p class="field-hint" id="own-hint">本名只在瀏覽器裡處理，不會上傳。保留的字越多，越容易被熟人認出來。</p>
-          <div class="pen-own-row">
-            <div>
-              <label class="field-label" for="own-surname">姓（選填）</label>
-              <input type="text" id="own-surname" class="zh-name-input" autocomplete="off" spellcheck="false" aria-describedby="own-hint own-limit">
-            </div>
-            <div>
-              <label class="field-label" for="own-given">名</label>
-              <input type="text" id="own-given" class="zh-name-input" autocomplete="off" spellcheck="false" aria-describedby="own-hint own-limit">
-            </div>
-          </div>
-          <p class="field-hint" id="own-limit">只收中文字，姓最多 2 個字，名最多 3 個字，更長的姓名和英文名目前不支援。</p>
-        </div>
-
-        <div class="field-group">
-          <span class="field-label" id="way-label">變化方式</span>
-          <p class="field-hint" id="way-hint">只換名字的字，不換姓。同音字包含聲調不同的字；查不到能換的字時，會改用其他方式。</p>
-          <div class="option-row" id="way-row" role="group" aria-labelledby="way-label" aria-describedby="way-hint">
-            <button type="button" class="option-btn active" data-value="any" aria-pressed="true">不限</button>
-            <button type="button" class="option-btn" data-value="keep" aria-pressed="false">保留部分字</button>
-            <button type="button" class="option-btn" data-value="sound" aria-pressed="false">換同音字</button>
-            <button type="button" class="option-btn" data-value="mean" aria-pressed="false">換成意思相近的字</button>
-          </div>
         </div>
       </div>
 
@@ -264,7 +266,7 @@
     <p>點「宋詞」之後，名字只從宋詞的句子裡挑，卡片會寫出作者、詞牌和原句，想用作家筆名那種有典故的名字，可以從這裡找。心裡已經有一個字，就填在「想放進的字」，例如填「雲」，結果都會有這個字；符合的名字不到 5 個時，找到幾個就列幾個。看到喜歡的按「收藏」，之後從收藏標籤打開。</p>
 
     <h3>從本名變化：留一點自己的影子</h3>
-    <p class="hero-demo-label">範例條件：取法「從本名變化」、姓「沈」、名「知夏」（虛構的名字）、變化方式「不限」</p>
+    <p class="hero-demo-label">範例條件：取法「從本名變化」、姓「沈」、名「知夏」（虛構的名字）、變化方式「不限」，其餘不限</p>
     <div class="candidate-grid">
       <div class="candidate-card">
         <div class="candidate-name">夏夏</div>
@@ -282,9 +284,9 @@
         <div class="candidate-meaning">「知」換成意思相近的「曉」<br>曉：明白<br>夏：夏天</div>
       </div>
     </div>
-    <p>先點「從本名變化」，再填姓和名，按「產生筆名」就會列出 5 個變化，第一行寫的是怎麼變來的。只想看其中一種，就選那個變化方式再產生一次。收藏和分享只會留下筆名、注音和字的意思，不會帶出由來。</p>
+    <p>先點「從本名變化」，再填姓和名，按「產生筆名」就會列出 5 個變化，第一行寫的是怎麼變來的。只想看其中一種，就選那個變化方式再產生一次。也可以搭配風格和字數，例如選「文青」和「四字」，會出現「知夏微涼」這種把名字接上詞的筆名。收藏和分享只會留下筆名、注音和字的意思，不會帶出由來。還在想要留多少本名，可以看〈<a href="/articles/benming-haishi-biming">用本名還是筆名？兩邊的取捨，和保留一點本名的改法</a>〉。</p>
 
-    <p>這裡不是列出固定名單的筆名大全，每次都會照選的條件重新抽。挑到想用的名字，按卡片上的「查查有沒有人用」，會用 Google 搜尋一模一樣的名字。想知道取名時還要考慮什麼，可以看<a href="/articles/novel-pen-name-guide">小說筆名怎麼取</a>；要幫故事裡的人物取名，用<a href="/novel-name/">小說角色取名</a>。</p>
+    <p>這裡不是列出固定名單的筆名大全，每次都會照選的條件重新抽。挑到想用的名字，按卡片上的「查查有沒有人用」，會用 Google 搜尋一模一樣的名字。還可以查哪些地方，寫在〈<a href="/articles/biming-chongfu-zhuzuoquan">筆名可以重複嗎？撞名怎麼查，著作權和商標怎麼規定</a>〉。想知道取名時還要考慮什麼，可以看<a href="/articles/novel-pen-name-guide">小說筆名怎麼取</a>；要幫故事裡的人物取名，用<a href="/novel-name/">小說角色取名</a>。</p>
 
     <div class="tool-crosslinks">
       <h3>你可能也需要…</h3>

@@ -126,6 +126,11 @@ function createPenCore(names, exclude) {
     return Array.from(s).map((c) => (surnames.has(c) ? surnames.get(c)[0] : reading(c)));
   }
 
+  // 剛好等於禁用的詞，或念起來剛好是禁用的音
+  function partBanned(part, z) {
+    return exExact.has(part) || exSound.has(z.map(penToneless).join(" "));
+  }
+
   // 規格第四之一節「檢查」與 6.3、6.4：知名創作者、菜市場名、不雅、別的東西、姓名連起來不好聽。
   // 只看字串與讀音，不管名字怎麼來的，所以分享連結讀進來的名字用同一套規則。
   // 三個字以上時，去掉第一個字（四個字以上另外去掉前兩個字）的部分也比對一次，等於檢查姓後面的名。
@@ -138,7 +143,9 @@ function createPenCore(names, exclude) {
     for (let i = 0; i < 3; i++) {
       if (i > 0 && c.length - i < 2) break;
       const part = c.slice(i).join("");
-      if (exCommon.has(part) || exExact.has(part) || exSound.has(t.slice(i).join(" "))) return false;
+      // 前兩個字要真的是複姓，後面才算「去掉姓之後的名」；「微涼家豪」這種名字不是
+      const isGiven = i < 2 || surnames.has(c[0] + c[1]);
+      if ((isGiven && exCommon.has(part)) || partBanned(part, z.slice(i))) return false;
     }
     for (let n = 1; n <= 2 && n < c.length; n++) {
       const rules = surRules.get(c.slice(0, n).join(""));
@@ -158,7 +165,7 @@ function createPenCore(names, exclude) {
     words, wordByName, chars, charInfo, surnames, single: names.single, compound: names.compound,
     nameChars, synonyms, sounds, poems, poemByName,
     addNameChars, addSynonyms, addSounds, addPoems,
-    reading, charMeaning, surnameReading, check, charBanned,
+    reading, charMeaning, surnameReading, check, partBanned, charBanned,
   };
 }
 
@@ -266,6 +273,9 @@ function createPenGen(core) {
           if (cond.surname && cond.surname !== base.fixed) return;
           out.push(base);
         }
+      } else if (shape === "double" && w.double && w.type === PEN_TYPE_GIVEN) {
+        base.sur = surLenFor(n, len, ""); // 疊字的名（等等）要配姓
+        if (base.sur) out.push(base);
       } else if (shape === "double" && w.double && n === len) {
         if (w.type === PEN_TYPE_FIXED) base.fixed = w.name.slice(0, w.surLen);
         out.push(base);
@@ -554,7 +564,35 @@ function createPenGen(core) {
     return out;
   }
 
-  // 列出所有可能的結果：[{ name, z, way, sub 寫法, given, sur, origin 由來, hint 是否提醒容易認出來, fresh 換上的新字, lines }]
+  // 名字接上兩字詞時，跨在接縫上的兩個字、三個字也要過禁用詞與諧音檢查（core.check 只看整個名字和後段）。
+  function seamOk(chars, z, seam) {
+    for (let i = 0; i < seam; i++) {
+      for (let n = 2; n <= 3; n++) {
+        if (i + n <= seam || i + n > chars.length) continue;
+        if (core.partBanned(chars.slice(i, i + n).join(""), z.slice(i, i + n))) return false;
+      }
+    }
+    return true;
+  }
+
+  // 留姓換新名字用的現場組字：和「幫我想一個」的姓＋兩字名用同一套組法，不用本名裡的字。
+  // 同一組字符合好幾種風格時合併成一筆。
+  function liveGivens(surname, full) {
+    const found = new Map();
+    PEN_STYLES.forEach((_, s) => {
+      if (s === PEN_GAG) return;
+      liveBases(s, surname.length + 2, "person", { want: "", styles: [], surname }, true).forEach((b) => {
+        if (Array.from(b.g).some((c) => full.indexOf(c) >= 0) || core.wordByName.has(surname + b.g)) return;
+        const old = found.get(b.g);
+        if (old) old.styles |= b.styles; else found.set(b.g, b);
+      });
+    });
+    return Array.from(found.values());
+  }
+
+  // 列出所有可能的結果：[{ name, z, way, sub 寫法, given, sur, origin 由來, hint 是否提醒容易認出來, fresh 換上的新字, lines,
+  //   styles 新配上的字詞的風格位元（0 是沒有風格的寫法）, word 與 side 只有「名字＋兩字詞」有：接上的詞、詞放前面或後面,
+  //   live 只有「留姓換新名字」有：新名字是現場組的 }]
   function changeCandidates(surname, given) {
     const full = surname + given;
     const g = Array.from(given);
@@ -563,15 +601,16 @@ function createPenGen(core) {
     const out = [];
     const used = new Set();
     const allowDouble = penHasDouble(given);
-    const add = (withSur, chars, z, way, sub, origin, extra) => {
+    const add = (withSur, chars, z, way, sub, origin, more) => {
+      const extra = more || {};
       const name = (withSur ? surname : "") + chars.join("");
       const n = Array.from(name).length;
-      if (n < 2 || n > 5 || used.has(name) || (full.length > 1 && name.indexOf(full) >= 0)) return;
-      if (penHasDouble(name) && sub !== "double" && !allowDouble) return;
+      if (n < 2 || n > 5 || used.has(name) || (surname ? name.indexOf(full) >= 0 : name === full)) return; // 沒填姓時，填的名就是本名
+      if (penHasDouble(name) && sub !== "double" && !extra.stacked && !allowDouble) return;
       const allZ = (withSur ? surZ : []).concat(z);
       if (!core.check(name, allZ)) return;
       used.add(name);
-      out.push(Object.assign({ name, z: allZ, way, sub, origin, given: chars.join(""), sur: withSur ? surname : "", fresh: [], hint: false, lines: null }, extra));
+      out.push(Object.assign({ name, z: allZ, way, sub, origin, given: chars.join(""), sur: withSur ? surname : "", fresh: [], hint: false, lines: null, styles: 0 }, extra));
     };
 
     // 換字：一次換一個字或兩個字，帶姓或不帶姓。回傳名字裡沒有字可換的字。
@@ -598,7 +637,7 @@ function createPenGen(core) {
     const lackSound = swap("sound", soundAlternatives, (a, p) => "「" + a + "」換成" + (p.same ? "同音的" : "聲調不同的同音字") + "「" + p.c + "」");
     const lackMean = swap("mean", (ch) => core.synonyms.get(ch) || [], (a, p) => "「" + a + "」換成意思相近的「" + p.c + "」");
 
-    // 保留部分字：六種寫法
+    // 保留部分字：七種寫法。留一字配新字、留姓換新名字、名字＋兩字詞會配上新的字詞，有風格；其他的沒有
     if (surname) add(false, g, gz, "keep", "noSurname", "去掉姓", { hint: true });
     if (g.length >= 2) {
       g.forEach((ch, i) => {
@@ -617,7 +656,7 @@ function createPenGen(core) {
       const cz = core.reading(ch);
       core.chars.forEach((x) => {
         const origin = "留下「" + ch + "」，配上「" + x.c + "」";
-        const extra = (list) => ({ fresh: [x.c], lines: charLines(list, (y) => (y === x.c ? x.m : "")) });
+        const extra = (list) => ({ fresh: [x.c], styles: core.charInfo.get(x.c).styles, lines: charLines(list, (y) => (y === x.c ? x.m : "")) });
         if (x.pos !== PEN_POS_BACK) add(false, [x.c, ch], [x.z, cz], "keep", "pair", origin, extra([x.c, ch]));
         if (x.pos !== PEN_POS_FRONT) add(false, [ch, x.c], [cz, x.z], "keep", "pair", origin, extra([ch, x.c]));
       });
@@ -626,57 +665,132 @@ function createPenGen(core) {
     if (surname) {
       core.words.forEach((w) => {
         if (w.type !== PEN_TYPE_GIVEN) return;
-        add(true, Array.from(w.name), w.z, "keep", "newGiven", "留下姓「" + surname + "」，換新名字", { fresh: Array.from(w.name), lines: [w.m] });
+        add(true, Array.from(w.name), w.z, "keep", "newGiven", "留下姓「" + surname + "」，換新名字", { fresh: Array.from(w.name), lines: [w.m], styles: w.styles, stacked: w.double });
+      });
+      liveGivens(surname, full).forEach((b) => {
+        add(true, Array.from(b.g), b.z, "keep", "newGiven", "留下姓「" + surname + "」，換新名字", { fresh: Array.from(b.g), lines: b.lines, styles: b.styles, live: true });
+      });
+    }
+    // 名字＋兩字詞：一個字的名先疊起來，三個字的名不做；詞不能有本名裡的字
+    if (g.length <= 2) {
+      const stacked = g.length === 1;
+      const own = stacked ? [g[0], g[0]] : g;
+      const ownZ = stacked ? [gz[0], gz[0]] : gz;
+      const lead = stacked ? "把「" + g[0] + "」疊起來，" : "名字";
+      core.words.forEach((w) => {
+        const c = Array.from(w.name);
+        if (w.type !== PEN_TYPE_WORD || c.length !== 2 || c.some((x) => full.indexOf(x) >= 0)) return;
+        [["back", own.concat(c), ownZ.concat(w.z), lead + (stacked ? "再" : "") + "接上「" + w.name + "」"],
+          ["front", c.concat(own), w.z.concat(ownZ), lead + (stacked ? "前面再" : "前面") + "接上「" + w.name + "」"]].forEach(([side, cs, z, origin]) => {
+          if (!seamOk(cs, z, 2)) return;
+          add(false, cs, z, "keep", "nameWord", origin, { hint: true, fresh: c, lines: [w.name + "：" + w.m], styles: w.styles, word: w.name, side, stacked });
+        });
       });
     }
     out.forEach((e) => { if (!e.lines) e.lines = charLines(Array.from(e.name)); });
     return { list: out, lackSound, lackMean };
   }
 
-  // way：any | keep | sound | mean。回傳 { entries, exhausted, notices }。entries 的 origin、hint、way 只給畫面用，不能存。
-  function generateChange(surname, given, way, seen, rnd) {
-    const all = changeCandidates(surname, given);
+  // way：any | keep | sound | mean。opts：{ styles: [索引], len: 0 不限 | 2 | 3 | 4 }；
+  // all 是 changeCandidates 的結果，只有測試會傳（同一個本名連抽很多批時省時間），頁面不留著本名的候選清單。
+  // 回傳 { entries, exhausted, notices }。entries 的 origin、hint、way、tagStyles 只給畫面用，不能存。
+  // 條件不夠時的先後：先放寬風格，再放寬字數（卡片標「不是選的字數」），最後才換別的變化方式。
+  function generateChange(surname, given, way, seen, rnd, opts) {
+    const len = (opts && opts.len) || 0;
+    // 換同音字、近義字沒有風格
+    const styles = (way === "any" || way === "keep") && opts && opts.styles ? opts.styles : [];
+    const all = (opts && opts.all) || changeCandidates(surname, given);
     const groups = { keep: [], sound: [], mean: [] };
     all.list.forEach((e) => groups[e.way].push(e));
     const ways = ["keep", "sound", "mean"];
-    const plan = way === "any"
-      ? penShuffle(ways.slice(), rnd).concat([0, 1].map(() => ways[Math.floor(rnd() * 3)]))
-      : new Array(PEN_SIZE).fill(way);
     const names = new Set();
     const chars = new Set();
+    const usedWords = new Set(); // 「名字＋兩字詞」這一批用過的詞
     const subCount = new Map();
+    const count = (key) => subCount.get(key) || 0;
     const picked = [];
     let exhausted = false;
 
-    const take = (w, seenOk) => {
-      const list = groups[w].filter((e) => !names.has(e.name) && (seenOk || !seen.has(e.name)));
+    const lenOk = (e) => !len || e.z.length === len;
+    const styled = (e) => e.styles > 0;
+    const inPicked = (e) => styles.some((s) => e.styles & styleBit(s));
+    // 名字＋兩字詞：每批最多 1 個；選四字時不限個數，但詞不能重複
+    const wordOk = (e) => !e.word || (len === 4 ? !usedWords.has(e.word) : usedWords.size === 0);
+
+    // step：{ ways 依序試的方式, seenOk 可不可以用看過的, fit 風格條件, near 放寬字數（取最接近的） }
+    const take = (w, step) => {
+      let list = groups[w].filter((e) => !names.has(e.name) && (step.seenOk || !seen.has(e.name)) && wordOk(e) &&
+        (!step.fit || step.fit(e)) && (step.near || lenOk(e)));
       if (list.length === 0) return null;
+      if (step.near) {
+        const gap = (e) => Math.abs(e.z.length - len);
+        const min = Math.min(...list.map(gap));
+        list = list.filter((e) => gap(e) === min);
+      }
       // 先選寫法（用得少的優先），再從那種寫法挑，讓結果不會被數量最多的寫法占滿
-      const count = (s) => subCount.get(w + s) || 0;
-      const subs = penShuffle(Array.from(new Set(list.map((e) => e.sub))), rnd).sort((a, b) => count(a) - count(b));
-      const pool = penShuffle(list.filter((e) => e.sub === subs[0]), rnd);
-      return pool.find((e) => !e.fresh.some((c) => chars.has(c))) || pool[0];
+      const subs = penShuffle(Array.from(new Set(list.map((e) => e.sub))), rnd).sort((a, b) => count(w + a) - count(w + b));
+      let pool = penShuffle(list.filter((e) => e.sub === subs[0]), rnd);
+      // 留姓換新名字：現場組的和做好的名大約 3 比 2，一邊用完就用另一邊
+      if (subs[0] === "newGiven") {
+        const wantLive = rnd() < PEN_LIVE / PEN_SIZE;
+        const part = pool.filter((e) => !!e.live === wantLive);
+        if (part.length > 0) pool = part;
+      }
+      // 名字＋兩字詞：詞放前面、放後面輪流，次數相同時先用剩下比較多的那種
+      if (subs[0] === "nameWord") {
+        const left = (side) => pool.filter((e) => e.side === side).length;
+        const front = left("front");
+        const back = left("back");
+        const order = (count("front") - count("back")) || (back - front);
+        pool.sort((a, b) => (a.side === b.side ? 0 : (a.side === "front" ? order : -order)));
+      }
+      return pool.find((e) => !e.fresh.some((c) => chars.has(c)) && e.side === pool[0].side) || pool[0];
     };
-    const fill = (tryWays) => {
-      for (const [seenOk, list] of tryWays) {
-        for (const w of list) {
-          const e = take(w, seenOk);
+    const fill = (steps) => {
+      for (const step of steps) {
+        for (const w of step.ways) {
+          const e = take(w, step);
           if (!e) continue;
-          if (seen.has(e.name)) exhausted = true;
+          if (seen.has(e.name)) {
+            exhausted = true;
+            // 有選風格或字數時，只讓用完的那一組重新開始，其他還沒看過的不受影響
+            if (styles.length > 0 || len) step.ways.forEach((v) => groups[v].forEach((x) => {
+              if (!x.word === !e.word && (!step.fit || step.fit(x)) && (step.near || lenOk(x))) seen.delete(x.name);
+            }));
+          }
           names.add(e.name);
           e.fresh.forEach((c) => chars.add(c));
-          subCount.set(w + e.sub, (subCount.get(w + e.sub) || 0) + 1);
+          if (e.word) usedWords.add(e.word);
+          [w + e.sub, e.side].forEach((key) => { if (key) subCount.set(key, count(key) + 1); });
           picked.push(e);
           return true;
         }
       }
       return false;
     };
-    // 不限：這個方式沒看過的用完，就換其他方式沒看過的，全部看過才重複。
-    // 指定方式：先用這個方式（包括看過的），真的不夠才用其他方式補（規格第五節 1-6）。
     const any = () => penShuffle(ways.slice(), rnd);
-    const later = plan.filter((w) => !fill(way === "any" ? [[false, [w]]] : [[false, [w]], [true, [w]]]));
-    later.forEach(() => fill([[false, any()], [true, any()]]));
+    const nears = len ? [false, true] : [false];
+    const steps = (getWays, fits) => nears.flatMap((near) => fits.map(([fit, seenOk]) => ({ ways: getWays(), fit, seenOk, near })));
+
+    let plan;
+    if (styles.length > 0) {
+      // 有選風格：4 個用會配上新字詞的寫法，1 個用沒有風格的寫法，不夠時互補；還是不夠才用其他風格（卡片會標示）
+      const scope = way === "any" ? any : () => [way];
+      const plain = (e) => !styled(e);
+      const other = (e) => styled(e) && !inPicked(e);
+      const rest = [[other, false], [other, true]];
+      plan = nextStyles(styles, PEN_SIZE - 1, rnd).map((s) => steps(scope, [[(e) => (e.styles & styleBit(s)) !== 0, false],
+        [inPicked, false], [inPicked, true], [plain, false], [plain, true]].concat(rest)));
+      plan.push(steps(scope, [[plain, false], [inPicked, false], [plain, true], [inPicked, true]].concat(rest)));
+    } else if (way === "any") {
+      // 不限：這個方式沒看過的用完，就換其他方式沒看過的，全部看過才重複。
+      plan = any().concat([0, 1].map(() => ways[Math.floor(rnd() * 3)])).map((w) => [{ ways: [w], seenOk: false }]);
+    } else {
+      // 指定方式：先用這個方式（包括看過的），真的不夠才用其他方式補（規格第五節 1-6）。
+      plan = new Array(PEN_SIZE).fill(0).map(() => steps(() => [way], [[null, false], [null, true]]));
+    }
+    const later = plan.filter((s) => !fill(s));
+    later.forEach(() => fill(steps(any, [[null, false], [null, true]])));
 
     const notices = [];
     const total = Array.from(given).length;
@@ -686,11 +800,21 @@ function createPenGen(core) {
     if (lack.length > 0 && lack.length < total) notices.push(lackText + "沒有收錄" + kind + "，已改換另一個字。");
     if (lack.length === total && lack.length > 0) notices.push(lackText + "沒有收錄" + kind + "，改用其他變化方式。");
     else if (way !== "any" && picked.some((e) => e.way !== way)) notices.push(PEN_WAY_LABELS[way] + "的名字不到 " + PEN_SIZE + " 個，其他的用別的變化方式補上。");
-    if (exhausted) seen.clear();
+    const styleShort = styles.length > 0 && picked.filter(inPicked).length < PEN_SIZE - 1;
+    const gagNoSurname = styleShort && !surname && styles.length === 1 && styles[0] === PEN_GAG;
+    if (styleShort && !gagNoSurname) notices.push("選的風格配得出的名字不夠，其他的用不分風格的寫法補上。");
+    const fitsWay = (e) => (way === "any" || e.way === way) && lenOk(e);
+    if (len && !surname && !all.list.some(fitsWay) && changeCandidates(core.single[0], given).list.some(fitsWay)) {
+      notices.push("沒有填姓，做不出" + { 2: "二", 3: "三", 4: "四" }[len] + "字的名字，補上姓就可以。");
+    } else if (gagNoSurname) {
+      notices.push("沒有填姓，搞笑的名字比較少，補上姓會有更多。");
+    }
+    if (exhausted && styles.length === 0 && !len) seen.clear();
     picked.forEach((e) => seen.add(e.name));
     const entries = penShuffle(picked, rnd).map((e) => ({
-      name: e.name, z: e.z, src: "change", styles: 0, person: !!e.sur, given: e.given, sur: e.sur, lines: e.lines, miss: [],
-      origin: e.origin, hint: e.hint, way: e.way,
+      name: e.name, z: e.z, src: "change", styles: 0, person: !!e.sur, given: e.given, sur: e.sur, lines: e.lines,
+      miss: (styles.length > 0 && styled(e) && !inPicked(e) ? ["風格"] : []).concat(lenOk(e) ? [] : ["字數"]),
+      origin: e.origin, hint: e.hint, way: e.way, tagStyles: styles.length > 0 ? e.styles : 0,
     }));
     return { entries, exhausted, notices };
   }
@@ -709,6 +833,15 @@ function createPenGen(core) {
     const word = core.wordByName.get(name);
     if (word && word.type !== PEN_TYPE_GIVEN) {
       return make(word.z, "word", word.styles, name.slice(word.surLen), name.slice(0, word.surLen), [word.m]);
+    }
+    // 名字接上兩字詞（從本名變化的一種寫法）：詞的讀音和意思照詞語庫，和卡片上一致
+    if (c.length === 4 && !core.surnames.has(c[0] + c[1])) {
+      for (const at of [2, 0]) {
+        const w = core.wordByName.get(name.slice(at, at + 2));
+        if (!w || w.type !== PEN_TYPE_WORD) continue;
+        const rest = c.slice(2 - at, 4 - at).map(core.reading);
+        return make(at === 2 ? rest.concat(w.z) : w.z.concat(rest), "live", 0, name, "", [w.name + "：" + w.m]);
+      }
     }
     // 姓＋名：複姓先比對。二字名只有在第一個字是收錄的姓、而且兩個字不都是現場組字的字時，才當成姓
     let n = 0;
@@ -742,6 +875,8 @@ function createPenGen(core) {
 
   const TOOL = "pen";
   const VIEW_ORDER = ["shared", "step1", "result"];
+  const STYLE_HINT_CHANGE = "可複選。選了風格，新配上的字詞會照這個感覺挑，另外留 1 個不分風格的變化。";
+  const MISS_NOTICE = "完全符合條件的名字不夠 " + PEN_SIZE + " 個，補上的名字有標出哪一項不同。";
   const MISS_LABELS = { 風格: "不是選的風格", 形式: "不是選的形式", 字數: "不是選的字數" };
 
   let core = null;
@@ -751,7 +886,7 @@ function createPenGen(core) {
   const state = { mode: "think", styles: [], len: 0, form: "any", poem: -1, want: "" };
   // 只存在記憶體
   const secret = { surname: "", given: "", personSurname: "", way: "any" };
-  const originByName = new Map(); // 這一批的由來：名字 -> { text, hint }
+  const originByName = new Map(); // 這一批的由來：名字 -> { text, hint, tags 風格標籤 }
 
   let lastEntries = [];
   let lastCandidates = [];
@@ -1001,13 +1136,36 @@ function createPenGen(core) {
     const change = state.mode === "change";
     syncRow("#mode-row", (v) => v === state.mode);
     syncRow("#style-row", (v) => (v === "any" ? state.styles.length === 0 : state.styles.indexOf(Number(v)) >= 0));
-    syncRow("#len-row", (v) => Number(v) === state.len);
+    const noTwo = twoBlocked();
+    syncRow("#len-row", (v) => Number(v) === activeLen());
+    $('#len-row [data-value="2"]').setAttribute("aria-disabled", String(noTwo));
+    $("#len-hint").hidden = !noTwo;
     syncRow("#form-row", (v) => v === state.form);
     syncRow("#poem-row", (v) => Number(v) === state.poem);
     syncRow("#way-row", (v) => v === secret.way);
     $("#think-fields").hidden = change;
+    // 風格與字數兩種取法共用；換同音字、近義字沒有風格，收起風格欄但保留選擇
+    $("#style-field").hidden = change && !wayHasStyle();
+    const hint = $("#style-hint");
+    if (!hint.dataset.think) hint.dataset.think = hint.textContent;
+    hint.textContent = change ? STYLE_HINT_CHANGE : hint.dataset.think;
+    $('#style-row [data-value="any"]').title = change ? "新配上的字詞不分風格" : "一批 5 個來自 5 種不同風格";
     $("#change-fields").hidden = !change;
     $("#person-surname-field").hidden = state.form !== "person";
+  }
+
+  // 從本名變化只選搞笑時，做不出二字的名字：搞笑沒有單字可以配，新名字都是兩個字，加上姓就是三個字。
+  function twoBlocked() {
+    return state.mode === "change" && wayHasStyle() && state.styles.length === 1 && state.styles[0] === PEN_GAG;
+  }
+
+  // 實際生效的字數。原本選的二字留在 state.len，換掉搞笑或取法後會恢復。
+  function activeLen() {
+    return state.len === 2 && twoBlocked() ? 0 : state.len;
+  }
+
+  function wayHasStyle() {
+    return secret.way === "any" || secret.way === "keep";
   }
 
   function setNote(text) {
@@ -1037,7 +1195,10 @@ function createPenGen(core) {
       const i = state.styles.indexOf(n);
       if (i >= 0) state.styles.splice(i, 1); else state.styles.push(n);
     });
-    bindRow("#len-row", (v) => { state.len = Number(v); });
+    bindRow("#len-row", (v) => {
+      if (v === "2" && twoBlocked()) { NG.toast("搞笑沒有二字的變化"); return; }
+      state.len = Number(v);
+    });
     bindRow("#form-row", (v) => { state.form = PEN_FORMS.indexOf(v) >= 0 ? v : "any"; });
     bindRow("#poem-row", (v) => {
       state.poem = Number(v);
@@ -1120,7 +1281,7 @@ function createPenGen(core) {
       lastNotices = made.notices;
       originByName.clear();
       res.entries.forEach((e) => {
-        if (e.src === "change") originByName.set(e.name, { text: (e.way === "keep" ? PEN_WAY_LABELS.keep + "：" : "") + e.origin, hint: e.hint });
+        if (e.src === "change") originByName.set(e.name, { text: (e.way === "keep" ? PEN_WAY_LABELS.keep + "：" : "") + e.origin, hint: e.hint, tags: styleNames(e.tagStyles) });
       });
       renderResults();
       const fromForm = currentView !== "result";
@@ -1128,7 +1289,7 @@ function createPenGen(core) {
       showView("result");
       if (fromForm) $("#result-title").focus({ preventScroll: true });
       saveSession();
-      if (res.exhausted) NG.toast("符合目前條件的名字都看過一輪了，接下來會重新出現看過的名字");
+      if (res.exhausted) NG.toast(made.exhaustedText || "符合目前條件的名字都看過一輪了，接下來會重新出現看過的名字");
     } finally {
       generating = false;
     }
@@ -1137,9 +1298,13 @@ function createPenGen(core) {
   async function makeChange() {
     if (!secret.given) return stop("要先填名，才能從本名變化。", "#own-given");
     if (!(await loadChangeData())) return stop("名字資料載入失敗，請檢查網路後再試一次。");
-    const res = gen.generateChange(secret.surname, secret.given, secret.way, seenChange, rnd);
+    const res = gen.generateChange(secret.surname, secret.given, secret.way, seenChange, rnd, { styles: state.styles.slice(), len: activeLen() });
     if (res.entries.length === 0) return stop("這個名字沒有適合的變化，可以補上姓，或換另一種變化方式。");
-    return { res, notices: res.notices, isPrivate: true };
+    const notices = res.notices.slice();
+    if (res.entries.some((e) => e.miss.length > 0)) notices.push(MISS_NOTICE);
+    // 名字接上兩字詞的每批最多 1 個，所以選了風格時，提示出現時可能還有這種名字沒看過
+    const exhaustedText = state.styles.length > 0 && wayHasStyle() ? "選的風格大多看過了，接下來會重新出現看過的名字" : "";
+    return { res, notices, isPrivate: true, exhaustedText };
   }
 
   async function makeThink() {
@@ -1157,19 +1322,24 @@ function createPenGen(core) {
       return stop(cond.poem >= 0 ? what + "找不到，換一個字或換一種出處試試。" : "這個字沒有適合的名字，換一個試試。", cond.want ? "#want-char" : "");
     }
     const notices = [];
-    if (res.entries.some((e) => e.miss.length > 0)) notices.push("完全符合條件的名字不夠 " + PEN_SIZE + " 個，補上的名字有標出哪一項不同。");
+    if (res.entries.some((e) => e.miss.length > 0)) notices.push(MISS_NOTICE);
     if (res.entries.length < PEN_SIZE) notices.push(what + "只找到 " + res.entries.length + " 個。");
     return { res, notices, isPrivate: cond.surname !== "" };
   }
 
   // ---------- 卡片 ----------
 
+  function styleNames(bits) {
+    return PEN_STYLES.filter((_, i) => bits & (1 << i));
+  }
+
   function tagsOf(e) {
     if (e.src === "poem") return [PEN_POEM_KINDS[e.kind]]; // 詩詞只標出處，不標風格
-    return PEN_STYLES.filter((_, i) => e.styles & (1 << i));
+    return styleNames(e.styles);
   }
 
   // 候選物件：會被收藏（localStorage）序列化，不能放由來、本名、變化方式。
+  // 從本名變化的風格標籤也不放進來（會透露用了哪種寫法），畫面上的標籤改從 originByName 拿。
   // pinyin 欄位放注音，收藏抽屜（js/shared.js 的 renderFavoriteCard）會顯示它。
   function buildCandidate(e) {
     return {
@@ -1210,9 +1380,10 @@ function createPenGen(core) {
       meaning.appendChild(document.createTextNode(line));
     });
     card.appendChild(meaning);
-    if (c.matchedTags.length > 0 || miss.length > 0) {
+    const styleTags = c.matchedTags.concat(origin ? origin.tags : []);
+    if (styleTags.length > 0 || miss.length > 0) {
       const tags = el("div", "candidate-tags");
-      c.matchedTags.forEach((t) => tags.appendChild(el("span", "candidate-tag", t)));
+      styleTags.forEach((t) => tags.appendChild(el("span", "candidate-tag", t)));
       miss.forEach((m) => tags.appendChild(el("span", "candidate-tag candidate-tag-letter-miss", MISS_LABELS[m])));
       card.appendChild(tags);
     }

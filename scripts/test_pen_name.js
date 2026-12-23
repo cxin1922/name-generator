@@ -2,6 +2,12 @@
   筆名產生器的資料與取名邏輯測試（2026-12-22）。
   用法（從專案根目錄執行，需要 Node.js）：
     node scripts/test_pen_name.js [大量測試批數，預設 2000] [亂數種子，預設 1] [--show 印出各風格實際結果]
+      不指定段落時，平行跑完下面全部的回歸段落，全部通過才會印「全部段落通過」。
+    node scripts/test_pen_name.js --part=段落 [--shard=第幾份/共幾份]   只跑一段，可以同時跑好幾段
+      回歸：think（幫我想一個與共用檢查）、change（本名變化原有規則）、style（本名加風格與字數，5 個本名）、
+            common（217 個常見名字加風格與字數）、misc（本名變化的個別規則）
+      統計：repeat-gag（搞笑第幾批開始重複；沒有 --shard 時每個名字配 1 個姓，有 --shard 時 217 個名字乘 30 個常見姓）、
+            repeat-other（其他五種風格的字數不限、三字、四字，各抽 40 個名字；--shard=1/5 到 5/5 各跑一種風格）
   做法：抽出 js/pen-name.js 的 PEN-CORE（不碰網頁），讀 data/ 的 6 個檔案，逐項驗收 docs/specs/pen-name-design.md 第十節「資料」。
   禁用、來源比例、風格、形式、字數等判斷都在這裡另外寫一次，不直接用產生邏輯的函式。
   任何一項不符就印出來並以結束碼 1 結束。
@@ -21,7 +27,33 @@ const EX = json("pen-exclude.json");
 const POEMS = json("poem-names.json");
 const SYN = json("char-synonyms.json");
 
-const args = process.argv.slice(2).filter((x) => x !== "--show");
+const flag = (k) => (process.argv.find((x) => x.startsWith("--" + k + "=")) || "").split("=")[1] || "";
+const PART = flag("part");
+const REGRESSION = ["think", "change", "style", "common", "misc"];
+const ALL_PARTS = REGRESSION.concat(["repeat-gag", "repeat-other"]);
+if (PART && !ALL_PARTS.includes(PART)) { console.log("沒有這個段落：" + PART); process.exit(1); }
+if (!PART) {
+  const { spawn } = require("child_process");
+  // 本名變化原有規則最久，拆成兩份跑
+  const jobs = REGRESSION.flatMap((p) => (p === "change" ? ["change --shard=1/2", "change --shard=2/2"] : [p]));
+  Promise.all(jobs.map((p) => new Promise((done) => {
+    let out = "";
+    const c = spawn(process.execPath, [__filename].concat(("--part=" + p).split(" "), process.argv.slice(2)));
+    c.stdout.on("data", (d) => { out += d; });
+    c.stderr.on("data", (d) => { out += d; });
+    c.on("close", (code) => { console.log("\n######## " + p + "\n" + out.trim()); done(code); });
+  }))).then((codes) => {
+    const bad = jobs.filter((_, i) => codes[i] !== 0);
+    console.log("\n" + (bad.length ? "有段落不符：" + bad.join("、") : "全部段落通過"));
+    process.exit(bad.length ? 1 : 0);
+  });
+  return;
+}
+const on = (...names) => names.includes(PART);
+const SHARD = flag("shard").split("/").map(Number); // [第幾份, 共幾份]
+const inShard = (i) => !SHARD[1] || i % SHARD[1] === SHARD[0] - 1;
+
+const args = process.argv.slice(2).filter((x) => !x.startsWith("--"));
 const SHOW = process.argv.indexOf("--show") >= 0;
 const BATCHES = parseInt(args[0] || "2000", 10);
 let seed = parseInt(args[1] || "1", 10) >>> 0;
@@ -134,6 +166,7 @@ function exactCount(cond, limit) {
   return found.size;
 }
 
+if (on("think")) {
 // ---------- 1. 單一條件至少 15 個 ----------
 const axis = {
   style: STYLES.map((_, i) => ({ styles: [i] })),
@@ -175,16 +208,20 @@ keys.forEach((k1, i) => keys.slice(i + 1).forEach((k2) => axis[k1].forEach((x) =
 }))));
 console.log("  共檢查 " + pairs + " 組");
 
+}
+
 // ---------- 3. 從本名變化：217 個常見名字 ----------
-{
+if (on("change")) {
   const count = { any: 0, keep: 0, sound: 0, mean: 0 };
   let enough = { sound: 0, mean: 0 };
   EX.common.forEach((given, i) => {
+    if (!inShard(i)) return;
     const sur = NAMES.single[i % NAMES.single.length];
-    const all = gen.changeCandidates(sur, given).list;
+    const cached = gen.changeCandidates(sur, given);
+    const all = cached.list;
     ["sound", "mean"].forEach((w) => { if (all.filter((e) => e.way === w).length >= 5) enough[w] += 1; });
     ["any", "keep", "sound", "mean"].forEach((way) => {
-      const r = gen.generateChange(sur, given, way, new Set(), rnd);
+      const r = gen.generateChange(sur, given, way, new Set(), rnd, { all: cached });
       const where = "本名變化 " + way + " " + sur + given;
       if (r.entries.length === 5) count[way] += 1; else fail(where + " 不到 5 個", r.entries.length);
       ok(new Set(r.entries.map((e) => e.name)).size === r.entries.length, where + " 重複");
@@ -213,14 +250,14 @@ console.log("  共檢查 " + pairs + " 組");
       });
     });
   });
-  console.log("== 從本名變化（217 個名字，每批 5 個的名字數）" + JSON.stringify(count) +
+  console.log("== 從本名變化（常見名字，每批 5 個的名字數）" + JSON.stringify(count) +
     "；換同音字本身至少 5 個 " + enough.sound + "、換近義字本身至少 5 個 " + enough.mean);
   // 沒有姓、單字名、三字名、複姓、生僻字、疊字名
   [["", "知夏"], ["沈", "夏"], ["", "夏"], ["歐陽", "知夏"], ["沈", "知夏雨"], ["沈", "圓圓"], ["司馬", "夏"], ["沈", "龘"], ["夏", "雨"]].forEach(([s, g]) => {
     ["any", "keep", "sound", "mean"].forEach((way) => {
       const r = gen.generateChange(s, g, way, new Set(), rnd);
       r.entries.forEach((e) => {
-        ok((chars(s + g).length === 1 || !e.name.includes(s + g)) && !badReason(e), "特殊本名 " + s + g + " " + way, e.name);
+        ok((s ? !e.name.includes(s + g) : e.name !== g) && !badReason(e), "特殊本名 " + s + g + " " + way, e.name);
         ok(chars(e.name).length >= 2 && chars(e.name).length <= 5, "特殊本名長度", e.name);
       });
       if (r.entries.length < 5) console.log("  " + (s || "（無姓）") + "・" + g + " " + way + "：" + r.entries.length + " 個");
@@ -228,6 +265,7 @@ console.log("  共檢查 " + pairs + " 組");
   });
 }
 
+if (on("think")) {
 // ---------- 4、9. 檢查規則 ----------
 [["高潮", "ㄍㄠ ㄔㄠˊ"], ["雪隱", "ㄒㄩㄝˇ ㄧㄣˇ"], ["青海", "ㄑㄧㄥ ㄏㄞˇ"], ["銀魂", "ㄧㄣˊ ㄏㄨㄣˊ"], ["石燼", "ㄕˊ ㄐㄧㄣˋ"],
   ["垃圾", "ㄌㄜˋ ㄙㄜˋ"], ["春高潮", "ㄔㄨㄣ ㄍㄠ ㄔㄠˊ"], ["高晚渡", "ㄍㄠ ㄨㄢˇ ㄉㄨˋ"], ["家豪", "ㄐㄧㄚ ㄏㄠˊ"], ["陳家豪", "ㄔㄣˊ ㄐㄧㄚ ㄏㄠˊ"]].forEach(([n, z]) => {
@@ -257,6 +295,8 @@ for (let i = 0; i < 60; i++) {
 ok(gen.describe("沈知夏").z.join(" ") === "ㄕㄣˇ ㄓ ㄒㄧㄚˋ", "分享讀回的沈知夏讀音", gen.describe("沈知夏"));
 ok(gen.describe("曾鐵山").z[0] === "ㄗㄥ", "曾的讀音");
 
+}
+
 // ---------- 7. 每批來源、風格輪替 ----------
 function run(cond, times, fn) {
   const g = api.createPenGen(core);
@@ -270,6 +310,7 @@ function run(cond, times, fn) {
 }
 const countSrc = (r, s) => r.entries.filter((e) => e.src === s).length;
 const styleNames = (e) => STYLES.filter((_, i) => e.styles & (1 << i));
+if (on("think")) {
 {
   const missing = {};
   const lens = { 2: 0, 3: 0, 4: 0 };
@@ -307,8 +348,10 @@ STYLES.forEach((s, i) => run(COND({ styles: [i] }), 12, (r) => {
 [3, 4].forEach((len) => run(COND({ len, form: "word" }), 8, (r) => ok(countSrc(r, "word") === 5, len + "字像詞語不是全用做好的詞", r.entries.map((e) => e.name + e.src))));
 ["person", "word", "double"].forEach((form) => run(COND({ form }), 3, (r) => ok(countSrc(r, "live") === 3 && countSrc(r, "word") === 2, form + " 不是 3 比 2", r.entries.map((e) => e.name + e.src))));
 
+}
+
 // ---------- 沒看過的還有，就不重複、不提示看完一輪 ----------
-{
+if (on("think")) {
   const noRepeat = (cond, times) => {
     const g = api.createPenGen(core);
     const seen = new Set();
@@ -335,23 +378,293 @@ STYLES.forEach((s, i) => run(COND({ styles: [i] }), 12, (r) => {
     const r = noRepeat(cond, 100);
     ok(!r.repeat && r.batch > 0 && r.got.size >= total - 4, label(cond) + " 沒看完就提示或重複", [r.got.size, total]);
   });
+}
+if (on("change")) {
   // 從本名變化「不限」：沈知夏連續 30 批 150 個不重複；結果較少的本名以實際總數為準
-  [["沈", "知夏", 30], ["沈", "夏", 200], ["", "知夏", 200], ["", "夏", 200], ["歐陽", "雨", 200]].forEach(([s, g, times]) => {
-    const total = gen.changeCandidates(s, g).list.length;
+  [["沈", "知夏", 30], ["沈", "夏", 200], ["", "知夏", 200], ["", "夏", 200], ["歐陽", "雨", 200]].forEach(([s, g, times], k) => {
+    if (!inShard(k)) return;
+    const all = gen.changeCandidates(s, g);
+    const list = all.list;
+    const total = list.length;
+    // 名字＋兩字詞每批最多 1 個，所以其他寫法都看過時，這種可能還有剩
+    const others = list.filter((e) => e.sub !== "nameWord").length;
     const seen = new Set();
     const got = new Set();
     let n = 0;
     let end = 0;
     for (let i = 0; i < times && !end; i++) {
-      const r = gen.generateChange(s, g, "any", seen, rnd);
+      const r = gen.generateChange(s, g, "any", seen, rnd, { all });
       if (r.exhausted) { end = i + 1; break; }
       r.entries.forEach((e) => { got.add(e.name); n += 1; });
     }
-    ok(got.size === n && (end === 0 ? n === times * 5 : n >= total - 4), "本名變化不限重複或太早提示 " + s + g, [n, got.size, total, end]);
+    const restWords = list.filter((e) => e.sub !== "nameWord" && !got.has(e.name)).length;
+    ok(got.size === n && (end === 0 ? n === times * 5 : restWords <= 4 && n >= others - 4), "本名變化不限重複或太早提示 " + s + g, [n, got.size, others, end]);
     console.log("== 本名變化不限 " + s + g + "：可能結果 " + total + " 個，連抽 " + n + " 個不重複" + (end ? "，第 " + end + " 批才看完一輪" : "，沒有提示"));
   });
 }
 
+// ---------- 從本名變化：風格與字數（2026-12-23 定案） ----------
+if (on("style", "common", "misc")) {
+  const SHORT = [["沈", "知夏"], ["梁", "承野"], ["沈", "夏"], ["歐陽", "雨"], ["沈", "知夏雨"]];
+  const WORD2 = new Map(NAMES.words.filter((w) => w[2] === 0 && chars(w[0]).length === 2).map((w) => [w[0], w]));
+  const GIVEN = new Map(NAMES.words.filter((w) => w[2] === 1).map((w) => [w[0], w]));
+  const charStyles = (c) => NAMES.chars.filter((x) => x[0] === c).reduce((m, x) => m | x[2], 0);
+  // 現場組的兩個字：同一種風格裡，前字可放前面、後字可放後面，才算那種風格
+  const liveStyles = (g) => {
+    const [x, y] = chars(g);
+    if (chars(g).length !== 2 || x === y) return 0;
+    return STYLES.reduce((m, _, s) => {
+      const has = (c, bad) => NAMES.chars.some((n) => n[0] === c && n[2] & (1 << s) && n[3] !== bad);
+      return s !== GAG && has(x, 1) && has(y, 0) ? m | (1 << s) : m;
+    }, 0);
+  };
+  // 只看名字本身，判斷是哪種寫法、新配上的字詞有什麼風格；不是這三種就回傳 null（沒有風格）
+  const parse = (e, sur, given) => {
+    if (e.way !== "keep") return null;
+    const own = chars(given).length === 1 ? given + given : given;
+    const c = chars(e.name);
+    if (c.length === 4 && chars(own).length === 2) {
+      if (e.name.startsWith(own) && WORD2.has(e.name.slice(2))) return { kind: "nameWord", side: "back", word: e.name.slice(2), styles: WORD2.get(e.name.slice(2))[3] };
+      if (e.name.endsWith(own) && WORD2.has(e.name.slice(0, 2))) return { kind: "nameWord", side: "front", word: e.name.slice(0, 2), styles: WORD2.get(e.name.slice(0, 2))[3] };
+    }
+    if (sur && e.name.startsWith(sur) && /換新名字/.test(e.origin)) {
+      const g = e.name.slice(sur.length);
+      return GIVEN.has(g) ? { kind: "newGiven", styles: GIVEN.get(g)[3] } : { kind: "newGiven", live: true, styles: liveStyles(g) };
+    }
+    const m = e.origin.match(/^留下「(.)」，配上「(.)」$/);
+    return m ? { kind: "pair", styles: charStyles(m[2]) } : null;
+  };
+  const checkChange = (r, sur, given, styles, len, way, where) => {
+    const active = way === "any" || way === "keep" ? styles : [];
+    const ns = r.entries.map((e) => e.name);
+    ok(ns.length === 5, where + " 不到 5 個", ns);
+    ok(new Set(ns).size === ns.length, where + " 同批重複", ns);
+    const nw = [];
+    let hit = 0;
+    r.entries.forEach((e) => {
+      const p = parse(e, sur, given);
+      if (p) ok(p.styles > 0, where + " 看不出新字詞的來源", [e.name, e.origin]);
+      const match = !!p && active.some((s) => p.styles & (1 << s));
+      if (match) hit += 1;
+      if (p && p.kind === "nameWord") nw.push(p);
+      ok(!badReason(e), where + " 出現被擋的名字 " + badReason(e), e.name);
+      ok(sur ? !e.name.includes(sur + given) : e.name !== given, where + " 出現完整本名", e.name);
+      ok(e.miss.includes("字數") === (!!len && chars(e.name).length !== len), where + " 字數標示錯誤", [e.name, e.miss]);
+      ok(e.miss.includes("風格") === (active.length > 0 && !!p && !match), where + " 風格標示錯誤", [e.name, e.miss]);
+      ok(e.tagStyles === (active.length && p ? p.styles : 0) && e.styles === 0, where + " 風格標籤錯誤", [e.name, e.tagStyles, e.styles]);
+      const d = gen.describe(e.name);
+      ok(d && d.z.length === e.z.length, where + " 分享讀不回來", e.name);
+      if (p && p.live) {
+        ok(!chars(e.name.slice(sur.length)).some((c) => (sur + given).includes(c)), where + " 現場組的名有本名的字", e.name);
+        ok(e.lines.length === 2 && e.lines.every((x, i) => x.startsWith(chars(e.name.slice(sur.length))[i] + "：")), where + " 現場組的名沒有列兩字字義", e.lines);
+        ok(!core.wordByName.has(e.name) && !core.wordByName.has(e.name.slice(sur.length)), where + " 現場組的名和做好的詞相同", e.name);
+      }
+      if (p && p.kind === "nameWord") {
+        ok(d && d.z.join() === e.z.join() && d.lines.join() === e.lines.join(), where + " 名字＋詞分享後不同", [e.name, d && d.lines]);
+        ok(e.hint && !e.sur && !chars(p.word).some((c) => (sur + given).includes(c)), where + " 名字＋詞不合規則", e.name);
+        ok(e.lines.join().startsWith(p.word + "：") && e.origin.includes("接上「" + p.word + "」"), where + " 名字＋詞的說明", [e.origin, e.lines]);
+      }
+    });
+    if (len === 4) {
+      ok(new Set(nw.map((p) => p.word)).size === nw.length, where + " 四字的詞重複", ns);
+      if (nw.length >= 2) ok(new Set(nw.map((p) => p.side)).size === 2, where + " 四字只有一種位置", ns);
+    } else ok(nw.length <= 1, where + " 名字＋詞超過 1 個", ns);
+    if (chars(given).length === 3) ok(nw.length === 0, where + " 三字名不該有名字＋詞", ns);
+    return hit;
+  };
+
+  if (on("style")) {
+  const early = [];
+  const ratioOff = {};
+  SHORT.concat([["", "知夏"]]).forEach(([sur, given], k) => inShard(k) && ["any", "keep", "sound", "mean"].forEach((way) => [0, 2, 3, 4].forEach((len) => {
+    const all = gen.changeCandidates(sur, given);
+    const list = all.list;
+    [[]].concat(STYLES.map((_, i) => [i]), [[0, 1], [0, GAG, 4]]).forEach((styles) => {
+      const active = way === "any" || way === "keep" ? styles : [];
+      if (styles.length && !active.length && styles[0] > 0) return; // 同音、近義不看風格，測一種就好
+      const where = "本名 " + sur + given + " " + way + " " + (styles.map((s) => STYLES[s]).join("＋") || "風格不限") + " " + (len || "字數不限");
+      const g = api.createPenGen(core);
+      const seen = new Set();
+      const got = new Set();
+      let end = 0;
+      let off = 0;
+      for (let i = 0; i < 12; i++) {
+        const r = g.generateChange(sur, given, way, seen, rnd, { styles, len, all });
+        const hit = checkChange(r, sur, given, styles, len, way, where);
+        // 符合風格與字數的材料夠多時，比例一定是 4 比 1
+        if (active.length) {
+          const pool = list.filter((e) => e.styles && active.some((s) => e.styles & (1 << s)) && (!len || chars(e.name).length === len));
+          const usable = len === 4 ? pool.length : pool.filter((e) => e.sub !== "nameWord").length + (pool.some((e) => e.sub === "nameWord") ? 1 : 0);
+          const plain = list.filter((e) => !e.styles && (way === "any" || e.way === way) && (!len || chars(e.name).length === len)).length;
+          if (usable >= 5) ok(plain >= 15 ? hit === 4 : hit >= 4, where + " 風格不是 4 比 1", [hit, plain, r.entries.map((e) => e.name)]);
+          if (hit < 4) {
+            off += 1;
+            ok(r.notices.some((t) => t.includes("風格") || t.includes("沒有填姓")), where + " 風格不夠卻沒說明", r.notices);
+          }
+        }
+        if (r.exhausted && !end) {
+          end = i + 1;
+          // 提示時，符合條件的名字（名字＋詞除外）要真的看得差不多了
+          const want = list.filter((e) => (way === "any" || e.way === way) && (!len || chars(e.name).length === len) &&
+            (!active.length || active.some((s) => e.styles & (1 << s))) && (len === 4 || e.sub !== "nameWord"));
+          const left = want.filter((e) => !got.has(e.name) && !r.entries.some((x) => x.name === e.name));
+          // 四字時，剩下的詞若同一批已經用在另一種位置，這批就不能再用，所以可以差 2 個
+          ok(left.length <= (len === 4 ? 2 : 0), where + " 太早提示看完", [end, want.length, left.length]);
+        }
+        r.entries.forEach((e) => got.add(e.name));
+      }
+      if (off) ratioOff[where] = off;
+      if (end && end <= 5) early.push(where.slice(3) + " 第 " + end + " 批");
+    });
+  })));
+  console.log("== 本名變化加風格、字數：12 批內風格不足 4 個的條件 " + Object.keys(ratioOff).length + " 組");
+  if (SHOW) console.log(Object.keys(ratioOff).join("\n"));
+  console.log("== 本名變化加風格、字數：5 批內就看過一輪的條件 " + early.length + " 組");
+  if (SHOW) console.log(early.join("\n"));
+
+  }
+
+  // 複選時四個風格名額輪流
+  if (on("misc"))
+  {
+    const cnt = { 0: 0, 1: 0 };
+    const seen = new Set();
+    for (let i = 0; i < 10; i++) gen.generateChange("沈", "知夏", "any", seen, rnd, { styles: [0, 1] }).entries.forEach((e) => [0, 1].forEach((s) => { if (e.tagStyles & (1 << s)) cnt[s] += 1; }));
+    ok(cnt[0] >= 18 && cnt[1] >= 18, "複選風格沒有輪流", cnt);
+  }
+
+  // 217 個常見名字：各風格、四字都有 5 個；兩種位置都抽得到
+  if (on("common")) {
+  const odd = [];
+  EX.common.forEach((given, i) => {
+    if (!inShard(i)) return;
+    const sur = NAMES.single[i % NAMES.single.length];
+    const all = gen.changeCandidates(sur, given);
+    [[]].concat(STYLES.map((_, s) => [s])).forEach((styles) => ["any", "keep"].forEach((way) => [0, 4].forEach((len) => {
+      const r = gen.generateChange(sur, given, way, new Set(), rnd, { styles, len, all });
+      const where = "常見名 " + sur + given + " " + way + " " + (styles.length ? STYLES[styles[0]] : "不限") + " " + len;
+      const hit = checkChange(r, sur, given, styles, len, way, where);
+      if (r.entries.some((e) => e.miss.length) || (styles.length && hit < 4)) odd.push(where.slice(4));
+    })));
+  });
+  console.log("== 217 個常見名字：各風格、四字，有標示不同或風格不足 4 個的 " + odd.length + " 組" + (odd.length ? "：" + odd.slice(0, 40).join("、") : ""));
+
+  }
+
+  if (on("misc")) {
+  // 沒填姓：四字可以接兩字詞（知夏微涼），但不會只剩本名；三字做不出來，要說明補上姓
+  const none = gen.generateChange("", "知夏", "any", new Set(), rnd, { len: 4 });
+  ok(none.entries.length === 5 && none.entries.every((e) => !e.miss.length && e.name.includes("知夏") && e.name !== "知夏") && !none.notices.length, "沒填姓的四字", none.entries.map((e) => e.name));
+  const three = gen.generateChange("", "知夏", "any", new Set(), rnd, { len: 3 });
+  ok(three.entries.length === 5 && three.entries.every((e) => e.miss.join() === "字數") && three.notices.some((x) => x.includes("沒有填姓，做不出三字")), "沒填姓的三字說明", three.notices);
+  // 沒填姓又只選搞笑：說明補上姓；有填姓、或選別的風格時不出現
+  const gagText = "沒有填姓，搞笑的名字比較少，補上姓會有更多。";
+  const notes = (s, styles, len) => gen.generateChange(s, "知夏", "any", new Set(), rnd, { styles, len }).notices;
+  ok(notes("", [GAG], 0).join() === gagText, "沒填姓只選搞笑的說明", notes("", [GAG], 0));
+  ok(notes("", [GAG], 4).length === 0 && notes("沈", [GAG], 0).length === 0 && !notes("", [0], 0).includes(gagText), "不該出現搞笑補姓的說明");
+  // 留姓換新名字：現場組與做好的名約 3 比 2；風格不限時每種寫法的機會不變（7 種寫法抽 5 種，每種約 71%）
+  {
+    const all = gen.changeCandidates("沈", "知夏");
+    const subOf = new Map(all.list.map((e) => [e.name, e]));
+    let live = 0; let made = 0;
+    const cnt = {};
+    for (let i = 0; i < 700; i++) {
+      gen.generateChange("沈", "知夏", "keep", new Set(), rnd, { all }).entries.forEach((e) => {
+        const x = subOf.get(e.name);
+        cnt[x.sub] = (cnt[x.sub] || 0) + 1;
+        if (x.sub === "newGiven") { if (x.live) live += 1; else made += 1; }
+      });
+    }
+    ok(live / (live + made) > 0.52 && live / (live + made) < 0.68, "現場組與做好的名不是約 3 比 2", [live, made]);
+    ok(Object.keys(cnt).length === 7 && Object.values(cnt).every((n) => n > 420 && n < 580), "各寫法的機會不平均", cnt);
+    console.log("== 留姓換新名字：現場組 " + live + "、做好的名 " + made + "；風格不限時 700 批各寫法次數 " + JSON.stringify(cnt));
+    const c4 = gen.changeCandidates("歐陽", "雨").list.filter((e) => e.live);
+    ok(c4.length > 100 && c4.every((e) => chars(e.name).length === 4), "複姓現場組不是四字", c4.length);
+    ok(!all.list.some((e) => e.live && e.styles & (1 << GAG)), "搞笑不該現場組");
+  }
+  // 疊字的名「等等」配姓後抽得到，單獨兩個字不會出現
+  ok(gen.changeCandidates("沈", "知夏").list.some((e) => e.name === "沈等等"), "本名變化沒有沈等等");
+  ok(gen.wordBases(GAG, 2, "double", COND({ form: "double" })).every((x) => x.g !== "等等") && gen.wordBases(GAG, 3, "double", COND({ form: "double" })).some((x) => x.g === "等等" && x.sur === 1), "疊字的等等要配姓");
+  // 姓名連起來不好的組合
+  [["楊", "微糖"], ["歐陽", "微糖"], ["謝", "特價"], ["羅", "路人"], ["郭", "試吃"], ["尉遲", "試吃"], ["吳", "沒空"], ["高", "晚睡"], ["莊", "無畏"], ["莊", "烈"]].forEach(([s, g]) => {
+    ok(!core.check(s + g, core.surnameReading(s).concat(core.wordByName.get(g).z)), "應該擋卻沒擋：" + s + g);
+  });
+  [["莊", "在忙"], ["莊", "有空"], ["莊", "不急"], ["鄭", "想逃"], ["陳", "下班"], ["林", "微糖"], ["王", "等等"]].forEach(([s, g]) => {
+    ok(core.check(s + g, core.surnameReading(s).concat(core.wordByName.get(g).z)), "不該擋卻擋了：" + s + g);
+  });
+  ok(gen.generateChange("", "夏", "any", new Set(), rnd, { len: 4 }).entries.every((e) => e.name.includes("夏夏") && !e.miss.length), "單名沒填姓的四字");
+  // 跨接處的檢查
+  const all = gen.changeCandidates("沈", "春高").list.filter((e) => e.sub === "nameWord");
+  ok(all.length > 0 && all.every((e) => !/ㄍㄠ ㄔㄠ|ㄍㄠ ㄨㄢ/.test(e.z.map(toneless).join(" "))), "跨接處諧音沒擋");
+  const seams = SHORT.concat(EX.common.map((g) => ["沈", g])).flatMap(([s, g]) => gen.changeCandidates(s, g).list.filter((e) => e.sub === "nameWord"));
+  seams.forEach((e) => {
+    const z = e.z.map(toneless);
+    [[1, 3], [0, 3], [1, 4]].forEach(([a1, b1]) => ok(!EX.sound.includes(z.slice(a1, b1).join(" ")) && !EXACT.has(e.name.slice(a1, b1)), "跨接處念起來不雅", e.name));
+  });
+  const fixed = gen.changeCandidates("沈", "家豪").list.filter((e) => e.sub === "nameWord");
+  ok(["front", "back"].every((s) => fixed.some((e) => e.side === s)), "常見名只有一種位置");
+  // 例子說明裡寫的「知夏微涼」要抽得到
+  const seen = new Set();
+  let hitExample = false;
+  for (let i = 0; i < 60 && !hitExample; i++) hitExample = gen.generateChange("沈", "知夏", "any", seen, rnd, { styles: [0], len: 4 }).entries.some((e) => e.name === "知夏微涼" && !e.miss.length);
+  ok(hitExample, "抽不到知夏微涼");
+  if (SHOW) [0, 3, 4].forEach((len) => STYLES.forEach((s, i) => {
+    const r = gen.generateChange("沈", "知夏", "any", new Set(), rnd, { styles: [i], len });
+    console.log("沈知夏 " + s + " " + (len ? "零一二三四"[len] + "字" : "字數不限") + "：" + r.entries.map((e) => e.name + "（" + (styleNames({ styles: e.tagStyles }).join("、") || "無") + "）").join("、") + " " + r.notices.join(""));
+  }));
+  if (SHOW) [0, 3, 4].forEach((len) => {
+    const s2 = new Set();
+    [1, 2].forEach((k) => console.log("沈知夏 只選搞笑 " + (len ? len + " 字" : "字數不限") + " 第 " + k + " 批：" +
+      gen.generateChange("沈", "知夏", "any", s2, rnd, { styles: [GAG], len }).entries.map((e) => e.name).join("、")));
+  });
+  }
+}
+
+// ---------- 統計：第幾批開始重複 ----------
+// 連抽到出現看過的名字為止（最多 60 批），回傳那是第幾批；抽滿 60 批都沒重複回傳 61。
+function repeatAt(all, sur, given, styles, len) {
+  const g = api.createPenGen(core);
+  const seen = new Set();
+  const got = new Set();
+  for (let i = 1; i <= 60; i++) {
+    const es = g.generateChange(sur, given, "any", seen, rnd, { styles, len, all }).entries;
+    if (es.some((e) => got.has(e.name))) return i;
+    es.forEach((e) => got.add(e.name));
+  }
+  return 61;
+}
+function stat(rows) { // rows：[第幾批, 名字]
+  const s = rows.slice().sort((x, y) => x[0] - y[0]);
+  const last = s[s.length - 1];
+  return { mid: s[Math.floor(s.length / 2)][0], text: "最早第 " + s[0][0] + " 批（" + s[0][1] + "）、中位第 " + s[Math.floor(s.length / 2)][0] + " 批、最晚第 " + last[0] + " 批（" + last[1] + "），共 " + s.length + " 組" };
+}
+if (on("repeat-gag")) {
+  const rows = { 0: [], 3: [], 4: [] };
+  EX.common.forEach((given, i) => NAMES.single.forEach((sur, k) => {
+    if (SHARD[1] ? !inShard(k) : k !== i % NAMES.single.length) return;
+    const all = gen.changeCandidates(sur, given);
+    [0, 3, 4].forEach((len) => rows[len].push([repeatAt(all, sur, given, [GAG], len), sur + given]));
+  }));
+  [0, 3, 4].forEach((len) => {
+    const s = stat(rows[len]);
+    console.log("搞笑 " + (len ? "零一二三四"[len] + "字" : "字數不限") + "：" + s.text);
+    if (!len) ok(s.mid >= 12, "搞笑字數不限的中位不到 12 批", s.mid);
+  });
+}
+if (on("repeat-other")) {
+  STYLES.map((name, st) => [name, st]).filter((x) => x[1] !== GAG).forEach(([name, st], k5) => inShard(k5) && [0, 3, 4].forEach((len) => {
+    const rows = Array.from({ length: 40 }, (_, k) => {
+      const given = EX.common[(k * 5 + st) % EX.common.length];
+      const sur = NAMES.single[k % NAMES.single.length];
+      return [repeatAt(gen.changeCandidates(sur, given), sur, given, [st], len), sur + given];
+    });
+    const s = stat(rows);
+    console.log(name + " " + (len ? "零一二三四"[len] + "字" : "字數不限") + "：" + s.text);
+    if (len === 3) ok(s.mid >= 12, name + "三字的中位不到 12 批", s.mid);
+  }));
+}
+
+if (on("think")) {
 // ---------- 形式不限時抽得到做好的疊字，現場組的不會兩字相同 ----------
 {
   const found = new Set();
@@ -470,11 +783,14 @@ ok(gen.describe("高潮") === null && gen.describe("abc") === null && gen.descri
     (total / BATCHES).toFixed(1) + "ms，最久 " + maxMs.toFixed(0) + "ms");
 }
 
-if (SHOW) {
+}
+
+if (SHOW && on("think")) {
   const show = (r) => r.entries.map((e) => e.name + "（" + (e.src === "live" ? "組" : e.src === "word" ? "詞" : "詩") + "）").join("、");
   console.log("== 實際結果（組＝現場組、詞＝做好的詞）");
   const seen = new Set();
   [[]].concat(STYLES.map((_, i) => [i])).forEach((styles) => [1, 2].forEach((k) => console.log((styles.length ? STYLES[styles[0]] : "不限") + " " + k + "：" + show(gen.generate(COND({ styles }), seen, rnd)))));
+  [1, 2].forEach((k) => console.log("只選搞笑 " + k + "：" + gen.generate(COND({ styles: [GAG] }), seen, rnd).entries.map((e) => e.name).join("、")));
   [1, 2].forEach((k) => console.log("從本名變化 沈知夏 " + k + "：" + gen.generateChange("沈", "知夏", "any", seen, rnd).entries.map((e) => e.name + "（" + e.origin + "）").join("、")));
   console.log(styleNames(gen.describe("淺夏")).join());
 }
@@ -483,4 +799,4 @@ if (failures > 0) {
   console.log("共 " + failures + " 項不符");
   process.exit(1);
 }
-console.log("全部通過");
+console.log("這一段通過：" + PART);

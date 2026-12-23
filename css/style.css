@@ -2954,6 +2954,19 @@ main h1[tabindex="-1"]:focus {
   gap: 12px;
 }
 
+/* 變化方式是 #change-fields 的最後一欄，下面接著風格，要和其他欄位一樣留間距（蓋掉 .field-group:last-child） */
+#change-fields .field-group:last-child {
+  margin-bottom: 26px;
+}
+
+/* 不能選的選項（本名模式只選搞笑時的「二字」），仍可點，點了會說明原因 */
+.pen-page .option-btn[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.4;
+  background-color: var(--color-bg);
+  color: var(--color-ink-soft);
+}
+
 .pen-own-row > div {
   flex: 0 1 200px;
   min-width: 0;
