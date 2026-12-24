@@ -102,7 +102,7 @@ const NG = (function () {
     "賀": { py: "hè", wg: "Ho" },
     "蘭": { py: "lán", wg: "Lan" },
     "完": { py: "wán", wg: "Wan" },
-    "顏": { py: "yán", wg: "Yan" },
+    "顏": { py: "yán", wg: "Yen" },
     "冶": { py: "yě", wg: "Yeh" },
     "宗": { py: "zōng", wg: "Tsung" },
     "政": { py: "zhèng", wg: "Cheng" },

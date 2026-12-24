@@ -2,7 +2,7 @@
   中文名字翻譯日文韓文的邏輯測試（2026-12-24）。
   用法（從專案根目錄執行，需要 Node.js）：
     node scripts/test_name_translate.js                平行跑完全部段落，全部通過才會印「全部段落通過」
-    node scripts/test_name_translate.js --part=段落    只跑一段：rules（規則與樣本）、privacy（隱私）、bulk（大量，可加 --shard=1/4）
+    node scripts/test_name_translate.js --part=段落    只跑一段：rules（規則與樣本）、wade（取名工具的威妥瑪拼法）、privacy（隱私）、bulk（大量，可加 --shard=1/4）
     node scripts/test_name_translate.js --show         印出 11 個樣本，與用固定種子抽的 10 個姓名榜組合
   做法：抽出 js/name-translate.js 的 NT-CORE（不碰網頁），逐項驗收 docs/specs/name-translate-design.md 第十二節 1 到 9。
   大量測試的預期值在這裡直接查資料檔另外算一次，不用頁面程式的函式。
@@ -28,8 +28,8 @@ const cells = (x) => x.found.map((f) => f.roman).join(" ");
 const flag = (k) => (process.argv.find((x) => x.startsWith("--" + k + "=")) || "").split("=")[1] || "";
 const PART = flag("part");
 const SHOW = process.argv.includes("--show");
-const JOBS = ["rules", "privacy", "bulk --shard=1/4", "bulk --shard=2/4", "bulk --shard=3/4", "bulk --shard=4/4"];
-if (PART && !["rules", "privacy", "bulk"].includes(PART)) { console.log("沒有這個段落：" + PART); process.exit(1); }
+const JOBS = ["rules", "wade", "privacy", "bulk --shard=1/4", "bulk --shard=2/4", "bulk --shard=3/4", "bulk --shard=4/4"];
+if (PART && !["rules", "wade", "privacy", "bulk"].includes(PART)) { console.log("沒有這個段落：" + PART); process.exit(1); }
 
 let checks = 0;
 let failures = 0;
@@ -334,6 +334,33 @@ if (PART === "rules") {
   [["심", "Sim"], ["지하", "Jiha"], ["이", "I"], ["구양", "Guyang"], ["백", "Baek"], ["옥천", "Okcheon"], ["합덕", "Hapdeok"], ["호법", "Hobeop"], ["구미", "Gumi"], ["영동", "Yeongdong"], ["칠곡", "Chilgok"],
     ["임실", "Imsil"], ["울릉", "Ulleung"], ["복남", "Boknam"], ["빛나", "Bitna"], ["정민", "Jeongmin"], ["최", "Choe"], ["희", "Hui"], ["승렬", "Seungryeol"], ["택림", "Taekrim"], ["원", "Won"], ["쩌위", "Jjeowi"], ["설희", "Seolhui"], ["율안", "Yuran"], ["광희", "Gwanghui"]]
     .forEach(([k, r]) => eq(NT.ntKrRoman(k), r, "韓文羅馬字 " + k));
+}
+
+// ---------- 取名工具的威妥瑪拼法：共用字庫與姓氏表要和音節表一致 ----------
+if (PART === "wade") {
+  // 只去掉四個聲調符號；音節表照外交部對照表，ü 寫成 u（呂 lu、略 lue）
+  const plain = (p) => p.normalize("NFD").replace(/[\u0300\u0301\u0304\u030c]/g, "").normalize("NFC").toLowerCase().replace(/ü/g, "u");
+  const wadeOf = new Map();
+  Object.entries(DATA.syllables).forEach(([z, [, , py, wg]]) => {
+    ok(!wadeOf.has(py) || wadeOf.get(py) === wg, "同一個漢語拼音有兩種威妥瑪", [z, py, wadeOf.get(py), wg]);
+    wadeOf.set(py, wg);
+  });
+  const check = (where, c, pinyin, wade) => {
+    if (typeof pinyin !== "string" || !pinyin || typeof wade !== "string" || !wade) { ok(false, where + "缺少拼音", [c, pinyin, wade]); return; }
+    const want = wadeOf.get(plain(pinyin));
+    if (want === undefined) { ok(false, where + "的拼音在音節表找不到", [c, pinyin, wade]); return; }
+    ok(wade.toLowerCase() === want, where + "的威妥瑪和音節表不同", { 字: c, 拼音: pinyin, 現在: wade, 應是: want });
+  };
+  const chars = JSON.parse(read("data", "chars-base.json")).chars;
+  chars.forEach((c) => check("chars-base.json ", c.char, c.pinyin, c.wadeGiles));
+  const shared = read("js", "shared.js").replace(/\r\n/g, "\n");
+  const block = shared.match(/const SURNAME_ROMANIZATION = (\{\n[\s\S]*?\n  \});/);
+  if (!block) throw new Error("shared.js 找不到 SURNAME_ROMANIZATION");
+  const surnames = Object.entries(new Function("return " + block[1])());
+  surnames.forEach(([c, e]) => check("shared.js 姓氏表 ", c, e.py, e.wg));
+  // 筆數變少代表沒讀完整；之後擴充字庫不用改這裡
+  ok(chars.length >= 550 && surnames.length >= 84, "檢查的筆數變少", [chars.length, surnames.length]);
+  console.log("== 威妥瑪拼法：字庫 " + chars.length + " 字、姓氏 " + surnames.length + " 字");
 }
 
 if (PART === "privacy") {
