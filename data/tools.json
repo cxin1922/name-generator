@@ -50,6 +50,12 @@
       "footerLabel": "筆名產生器",
       "favKey": "pen",
       "favLabel": "筆名"
+    },
+    {
+      "slug": "name-translate",
+      "url": "/name-translate/",
+      "navLabel": "日韓文名字翻譯",
+      "footerLabel": "日韓文名字翻譯"
     }
   ]
 }

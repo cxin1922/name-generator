@@ -18,7 +18,9 @@
     ten     模擬 10 個工具；廣告版位讓位
     clear   清空全部收藏：出現條件、取消與確認、其他本機資料不受影響、其他分頁同步
     early   字庫延遲或載入失敗時，五個工具頁的收藏都能用
-    others  菜市場名頁、文章頁、首頁等沒有這顆按鈕；tools.json 與 FAV_TOOLS 對得上
+    others  菜市場名頁、日韓文名字翻譯頁、文章頁、首頁等沒有這顆按鈕；tools.json 與 FAV_TOOLS 對得上
+    stats   流量統計只在正式網域載入（和收藏無關，借用這裡的瀏覽器）。正式網域用攔截模擬，會從 googletagmanager.com
+            下載真的 gtag.js，需要網路；統計請求一律攔下回 204，不會送出
 任何一項不符就印出來並以結束碼 1 結束。
 """
 import base64
@@ -31,7 +33,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
-PARTS = ["layout", "toggle", "switch", "share", "keys", "ten", "clear", "early", "others"]
+PARTS = ["layout", "toggle", "switch", "share", "keys", "ten", "clear", "early", "others", "stats"]
 OPT = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
 BASE = "http://127.0.0.1:9"  # 只是名義上的網址，內容由 serve() 從檔案供應；本機網址才能用剪貼簿
 
@@ -619,7 +621,7 @@ def part_others(site):
     ok(re.findall(r'label: "(.+?)"', block) == [LABEL[k] for k in KEYS], "FAV_TOOLS 與 tools.json 的名稱一致")
     old = [str(p.relative_to(ROOT)) for d in ("css", "js", "partials") for p in (ROOT / d).glob("*") if re.search(r"fav-tab|favTab", p.read_text(encoding="utf-8"))]
     ok(not old, "沒有殘留舊標籤程式", old)
-    pages = ["/common-name/", "/", "/faq", "/privacy", "/articles/"] + ["/articles/" + p.stem for p in sorted((ROOT / "articles").glob("*.html"))[:60:6] if p.stem != "index"]
+    pages = ["/common-name/", "/name-translate/", "/", "/faq", "/privacy", "/articles/"] + ["/articles/" + p.stem for p in sorted((ROOT / "articles").glob("*.html"))[:60:6] if p.stem != "index"]
     for path in pages:
         for width in (375, 1280):
             page = site.open(path, width, {k: favs(k) for k in KEYS})
@@ -628,6 +630,49 @@ def part_others(site):
                 got = page.evaluate("getComputedStyle(document.querySelector('.back-to-top')).bottom + ' ' + getComputedStyle(document.body).paddingBottom")
                 ok(got == "16px 0px", f"{path} {width} 回到最上方與底部留白維持原樣", got)
             page.context.close()
+
+
+def part_stats(site):
+    """每個工具頁和幾個一般頁面：本機與其他網域完全不請求 Google；正式網域載入 gtag.js 並送出 page_view。"""
+    pages = [t["url"] for t in json.loads((ROOT / "data/tools.json").read_text(encoding="utf-8"))["tools"]] + ["/", "/about", "/privacy", "/articles/"]
+    prod = "https://getnamechop.com"
+    # 其他網域的解析全部關掉：就算漏攔，也連不到正式網站或統計主機
+    browser = site.browser.browser_type.launch(args=["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE www.googletagmanager.com"])
+    cases = [(BASE, p) for p in pages] + [("http://localhost:9", "/"), ("https://getnamechop.com.example.com", "/"), ("https://xgetnamechop.com", "/")]
+    cases += [(prod, p) for p in pages] + [("https://www.getnamechop.com", "/")]
+    for origin, path in cases:
+        where, seen = origin + path, []
+        real = origin in (prod, "https://www.getnamechop.com")
+        ctx = browser.new_context()
+
+        def outside(route):
+            url = urlparse(route.request.url)
+            if real and url.hostname == "www.googletagmanager.com" and url.path == "/gtag/js":
+                route.continue_()
+            else:
+                route.fulfill(status=204)
+
+        ctx.route("**/*", outside)
+        ctx.route(origin + "/**", serve)
+        ctx.on("request", lambda r: seen.append(r.url) if re.search(r"googletagmanager|google-analytics|/collect", r.url) else None)
+        page = ctx.new_page()
+        page.on("pageerror", lambda e: ok(False, where + " 程式錯誤", str(e)))
+        page.goto(origin + path, wait_until="load")
+        views = lambda: [u for u in seen if "google-analytics.com/g/collect" in u and "en=page_view" in u]
+        for _ in range(100 if real else 7):
+            if views():
+                break
+            page.wait_for_timeout(100)
+        if real:
+            ok([u for u in seen if "/gtag/js" in u] == ["https://www.googletagmanager.com/gtag/js?id=G-KYNZ1KG69R"], where + " 載入一次 gtag.js", seen)
+            q = parse_qs(urlparse(views()[0]).query) if views() else {}
+            ok(len(views()) == 1 and q.get("tid") == ["G-KYNZ1KG69R"] and q.get("dl") == [where], where + " 送出一次 page_view", [q.get("tid"), q.get("dl"), len(views())])
+        else:
+            page.evaluate("gtag('event', 'test')")
+            page.wait_for_timeout(200)
+            ok(seen == [], where + " 不請求統計，gtag 可以照常呼叫", seen)
+        ctx.close()
+    browser.close()
 
 
 def shots(site):

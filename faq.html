@@ -2,18 +2,21 @@
 <html lang="zh-Hant">
 <head>
 <!-- SHARED:GA4:START -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-KYNZ1KG69R"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-KYNZ1KG69R');
+  // 只有正式網域載入統計，本機與其他網域不送
+  if (/^(www\.)?getnamechop\.com$/.test(location.hostname)) {
+    gtag('js', new Date());
+    gtag('config', 'G-KYNZ1KG69R');
+    document.head.appendChild(document.createElement("script")).src = "https://www.googletagmanager.com/gtag/js?id=G-KYNZ1KG69R";
+  }
 </script>
 <!-- SHARED:GA4:END -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>常見問題 FAQ｜取個好名 NameChop</title>
-<meta name="description" content="取個好名 NameChop 的常見問題整理：收費、隱私、收藏保存方式、候選名字產生邏輯，寶寶取名、小說角色取名與英文名字產生器的差異，菜市場名查詢的資料來源與限制，寵物名字產生器的名字來源與好喊提示，以及筆名產生器的名字來源與本名處理等。">
+<meta name="description" content="取個好名 NameChop 的常見問題整理：收費、隱私、收藏保存方式、候選名字產生邏輯，寶寶取名、小說角色取名與英文名字產生器的差異，菜市場名查詢的資料來源與限制，寵物名字產生器的名字來源與好喊提示，筆名產生器的名字來源，以及中文名字翻譯日文韓文的片假名與韓國漢字音說明等。">
 <link rel="canonical" href="https://getnamechop.com/faq">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="icon" type="image/x-icon" href="favicon.ico">
@@ -22,11 +25,11 @@
 <meta property="og:site_name" content="取個好名 NameChop">
 <meta property="og:url" content="https://getnamechop.com/faq">
 <meta property="og:title" content="常見問題 FAQ｜取個好名 NameChop">
-<meta property="og:description" content="取個好名 NameChop 的常見問題整理：收費、隱私、收藏保存方式、候選名字產生邏輯，寶寶取名、小說角色取名與英文名字產生器的差異，菜市場名查詢的資料來源與限制，寵物名字產生器的名字來源與好喊提示，以及筆名產生器的名字來源與本名處理等。">
+<meta property="og:description" content="取個好名 NameChop 的常見問題整理：收費、隱私、收藏保存方式、候選名字產生邏輯，寶寶取名、小說角色取名與英文名字產生器的差異，菜市場名查詢的資料來源與限制，寵物名字產生器的名字來源與好喊提示，筆名產生器的名字來源，以及中文名字翻譯日文韓文的片假名與韓國漢字音說明等。">
 <meta property="og:image" content="assets/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="常見問題 FAQ｜取個好名 NameChop">
-<meta name="twitter:description" content="取個好名 NameChop 的常見問題整理：收費、隱私、收藏保存方式、候選名字產生邏輯，寶寶取名、小說角色取名與英文名字產生器的差異，菜市場名查詢的資料來源與限制，寵物名字產生器的名字來源與好喊提示，以及筆名產生器的名字來源與本名處理等。">
+<meta name="twitter:description" content="取個好名 NameChop 的常見問題整理：收費、隱私、收藏保存方式、候選名字產生邏輯，寶寶取名、小說角色取名與英文名字產生器的差異，菜市場名查詢的資料來源與限制，寵物名字產生器的名字來源與好喊提示，筆名產生器的名字來源，以及中文名字翻譯日文韓文的片假名與韓國漢字音說明等。">
 <meta name="twitter:image" content="assets/og-image.png">
 
 <link rel="stylesheet" href="css/style.css">
@@ -50,6 +53,7 @@
           <li role="none"><a role="menuitem" href="/common-name/">菜市場名查詢</a></li>
           <li role="none"><a role="menuitem" href="/pet-name/">寵物名字產生器</a></li>
           <li role="none"><a role="menuitem" href="/pen-name/">筆名產生器</a></li>
+          <li role="none"><a role="menuitem" href="/name-translate/">日韓文名字翻譯</a></li>
         </ul>
       </div>
       <a class="nav-desktop-only" href="/articles/">文章精選</a>
@@ -64,6 +68,7 @@
           <li role="none"><a role="menuitem" href="/common-name/">菜市場名查詢</a></li>
           <li role="none"><a role="menuitem" href="/pet-name/">寵物名字產生器</a></li>
           <li role="none"><a role="menuitem" href="/pen-name/">筆名產生器</a></li>
+          <li role="none"><a role="menuitem" href="/name-translate/">日韓文名字翻譯</a></li>
           <li role="none"><a role="menuitem" href="/articles/">文章精選</a></li>
           <li role="none"><a role="menuitem" href="/faq">FAQ</a></li>
           <li role="none"><a role="menuitem" href="/about">關於</a></li>
@@ -241,11 +246,6 @@
     </details>
 
     <details class="faq-item" data-category="pen">
-      <summary>筆名產生器從本名變化時，本名會被上傳或保存嗎？</summary>
-      <p>不會。本名只在瀏覽器裡處理，不會上傳，也不會保存，重新整理頁面後要再輸入一次。筆名如果保留了本名的字，熟人還是可能認出來。</p>
-    </details>
-
-    <details class="faq-item" data-category="pen">
       <summary>筆名產生器的名字收藏或分享之後，為什麼看不到由來？</summary>
       <p>從本名變化的名字，由來會寫出本名的哪個字換成了哪個字。為了不讓本名跟著出現，收藏和分享只留下筆名、注音和字的意思。其他名字的意思和詩詞原句，收藏和分享後都還看得到。</p>
     </details>
@@ -253,6 +253,16 @@
     <details class="faq-item" data-category="pen">
       <summary>筆名產生器可以產生英文筆名嗎？</summary>
       <p>目前只做中文筆名。想找英文名字，可以用<a href="/english-name/">英文名字產生器</a>。</p>
+    </details>
+
+    <details class="faq-item" data-category="general" id="faq-name-translate">
+      <summary>同一個中文名字，為什麼每個網站翻出來的片假名不一樣？</summary>
+      <p>中文名字寫成片假名沒有公認標準，同一個音可以有好幾種寫法，所以別的網站寫法不同，不一定是誰寫錯。</p>
+    </details>
+
+    <details class="faq-item" data-category="general">
+      <summary>為什麼有些字查不到韓國漢字音？</summary>
+      <p>有些中文名字常用的字，在資料庫裡沒有韓國讀音，例如「玥」「婕」。<a href="/name-translate/">中文名字翻譯日文韓文</a>不會自己猜，會寫出是哪個字，這時可以改用韓文音譯。</p>
     </details>
 
     <details class="faq-item" data-category="general">
@@ -280,6 +290,7 @@
         <span class="footer-links-sep"> · </span><a href="/common-name/">菜市場名查詢</a>
         <span class="footer-links-sep"> · </span><a href="/pet-name/">寵物名字產生器</a>
         <span class="footer-links-sep"> · </span><a href="/pen-name/">筆名產生器</a>
+        <span class="footer-links-sep"> · </span><a href="/name-translate/">日韓文名字翻譯</a>
       </div>
       <div class="footer-links-row">
         <span class="footer-links-heading">網站資訊</span>

@@ -2,12 +2,15 @@
 <html lang="zh-Hant">
 <head>
 <!-- SHARED:GA4:START -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-KYNZ1KG69R"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-KYNZ1KG69R');
+  // 只有正式網域載入統計，本機與其他網域不送
+  if (/^(www\.)?getnamechop\.com$/.test(location.hostname)) {
+    gtag('js', new Date());
+    gtag('config', 'G-KYNZ1KG69R');
+    document.head.appendChild(document.createElement("script")).src = "https://www.googletagmanager.com/gtag/js?id=G-KYNZ1KG69R";
+  }
 </script>
 <!-- SHARED:GA4:END -->
 <meta charset="UTF-8">
@@ -51,6 +54,7 @@
           <li role="none"><a role="menuitem" href="/common-name/">菜市場名查詢</a></li>
           <li role="none"><a role="menuitem" href="/pet-name/">寵物名字產生器</a></li>
           <li role="none"><a role="menuitem" href="/pen-name/">筆名產生器</a></li>
+          <li role="none"><a role="menuitem" href="/name-translate/">日韓文名字翻譯</a></li>
         </ul>
       </div>
       <a class="nav-desktop-only" href="/articles/">文章精選</a>
@@ -65,6 +69,7 @@
           <li role="none"><a role="menuitem" href="/common-name/">菜市場名查詢</a></li>
           <li role="none"><a role="menuitem" href="/pet-name/">寵物名字產生器</a></li>
           <li role="none"><a role="menuitem" href="/pen-name/">筆名產生器</a></li>
+          <li role="none"><a role="menuitem" href="/name-translate/">日韓文名字翻譯</a></li>
           <li role="none"><a role="menuitem" href="/articles/">文章精選</a></li>
           <li role="none"><a role="menuitem" href="/faq">FAQ</a></li>
           <li role="none"><a role="menuitem" href="/about">關於</a></li>
@@ -127,6 +132,11 @@
       <p>選風格、<span class="no-break">詩詞出處</span>，或從本名變化，找一個發表作品用的名字。</p>
       <a href="/pen-name/" class="btn btn-seal">開始取名</a>
     </div>
+    <div class="tool-card">
+      <h2>中文名字翻譯日文韓文</h2>
+      <p>看名字的片假名、平假名、日本漢字和韓文寫法，每個字怎麼念都分格對照。</p>
+      <a href="/name-translate/" class="btn btn-seal">開始翻譯</a>
+    </div>
   </section>
 
   <section class="article-body home-notes">
@@ -170,6 +180,7 @@
         <span class="footer-links-sep"> · </span><a href="/common-name/">菜市場名查詢</a>
         <span class="footer-links-sep"> · </span><a href="/pet-name/">寵物名字產生器</a>
         <span class="footer-links-sep"> · </span><a href="/pen-name/">筆名產生器</a>
+        <span class="footer-links-sep"> · </span><a href="/name-translate/">日韓文名字翻譯</a>
       </div>
       <div class="footer-links-row">
         <span class="footer-links-heading">網站資訊</span>
