@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-把全站共用區塊（頁首導覽、頁尾、工具頁收藏標籤）依 data/tools.json 重新產生，
+把全站共用區塊（頁首導覽、頁尾、工具頁「我的收藏」）依 data/tools.json 重新產生，
 寫回每個頁面。
 
 用法：在 repo 根目錄執行
@@ -176,13 +176,14 @@ def sync_page(rel_path, text, data, template_dir, warnings):
             raise SystemExit(f"錯誤：{rel_path} 的 SHARED:{block} END 在 START 前面")
         ctx = {"site": data["site"], "tools": data["tools"]}
         if block == "FAVTABS":
-            # 收藏標籤只列有收藏功能的工具（tools.json 有填 favKey 的），例如菜市場名查詢沒有收藏
+            # 收藏只列有收藏功能的工具（tools.json 有填 favKey 的），例如菜市場名查詢沒有收藏
             fav_tools = [t for t in data["tools"] if t.get("favKey")]
             ctx["tools"] = fav_tools
             current = tool_for_page(rel_path, fav_tools)
             if current is None:
-                raise SystemExit(f"錯誤：{rel_path} 有收藏標籤標記，但 tools.json 沒有對應這個網址的工具")
+                raise SystemExit(f"錯誤：{rel_path} 有 SHARED:FAVTABS 標記，但 tools.json 沒有對應這個網址的工具")
             ctx["current"] = current
+            ctx["others"] = [t for t in fav_tools if t is not current]
         body = render(template, template_dir, ctx)
         if not body.endswith("\n"):
             body += "\n"

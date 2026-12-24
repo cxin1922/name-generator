@@ -282,28 +282,34 @@
 </main>
 
 <!-- SHARED:FAVTABS:START -->
-<!-- 收藏：側邊標籤＋右側抽屜。各工具的收藏資料各自獨立存放，見 NOTES.md 第三十節 -->
+<!-- 收藏：一顆「我的收藏」按鈕＋抽屜，抽屜裡切換工具。各工具的收藏資料各自獨立存放，見 NOTES.md 第三十節、第一百零九節 -->
 <div class="fav-drawer-overlay" id="fav-drawer-overlay" hidden></div>
-<aside class="fav-drawer" id="fav-drawer" aria-hidden="true" aria-labelledby="fav-drawer-title">
+<aside class="fav-drawer" id="fav-drawer" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="fav-drawer-title">
   <div class="fav-drawer-header">
-    <h2 id="fav-drawer-title"><span id="fav-drawer-tool">寶寶取名</span>的收藏（<span id="fav-drawer-count">0</span>）</h2>
-    <div class="fav-drawer-actions">
-      <button type="button" class="fav-drawer-clear" id="fav-drawer-clear">清空收藏</button>
-      <button type="button" class="fav-drawer-close" id="fav-drawer-close" aria-label="關閉收藏">×</button>
+    <div class="fav-drawer-top">
+      <h2 id="fav-drawer-title">我的收藏</h2>
+      <div class="fav-drawer-actions">
+        <button type="button" class="fav-drawer-clear" id="fav-drawer-clear" hidden>清空寶寶取名收藏</button>
+        <button type="button" class="fav-drawer-close" id="fav-drawer-close" aria-label="關閉收藏">×</button>
+      </div>
+    </div>
+    <div class="fav-switch" id="fav-switch" role="group" aria-label="切換要看哪個工具的收藏" hidden>
+      <button type="button" class="fav-switch-btn" data-fav-switch="baby" aria-pressed="true">寶寶取名 <span data-fav-count="baby">0</span></button>
+      <button type="button" class="fav-switch-btn" data-fav-switch="novel" aria-pressed="false" hidden>小說取名 <span data-fav-count="novel">0</span></button>
+      <button type="button" class="fav-switch-btn" data-fav-switch="english" aria-pressed="false" hidden>英文名字 <span data-fav-count="english">0</span></button>
+      <button type="button" class="fav-switch-btn" data-fav-switch="pet" aria-pressed="false" hidden>寵物名字 <span data-fav-count="pet">0</span></button>
+      <button type="button" class="fav-switch-btn" data-fav-switch="pen" aria-pressed="false" hidden>筆名 <span data-fav-count="pen">0</span></button>
     </div>
   </div>
   <div class="fav-drawer-body">
     <p class="fav-drawer-cross-note" id="fav-drawer-cross-note" hidden></p>
     <p class="favorites-empty-hint" id="favorites-empty-hint">還沒有收藏的名字。在候選卡片點「收藏」，就會出現在這裡（僅存在這台裝置的瀏覽器）。</p>
     <div class="candidate-grid" id="favorites-grid"></div>
+    <button type="button" class="fav-clear-all" id="fav-clear-all" hidden>清空全部收藏（0）</button>
   </div>
 </aside>
-<div class="fav-tabs" id="fav-tabs" role="group" aria-label="收藏匣（點標籤查看該工具的收藏）">
-  <button type="button" class="fav-tab" data-fav-tab="baby" aria-controls="fav-drawer" aria-expanded="false"><span class="fav-tab-label">寶寶取名</span><span class="fav-tab-count" data-fav-count="baby">0</span></button>
-  <button type="button" class="fav-tab" data-fav-tab="novel" aria-controls="fav-drawer" aria-expanded="false"><span class="fav-tab-label">小說取名</span><span class="fav-tab-count" data-fav-count="novel">0</span></button>
-  <button type="button" class="fav-tab" data-fav-tab="english" aria-controls="fav-drawer" aria-expanded="false"><span class="fav-tab-label">英文名字</span><span class="fav-tab-count" data-fav-count="english">0</span></button>
-  <button type="button" class="fav-tab" data-fav-tab="pet" aria-controls="fav-drawer" aria-expanded="false"><span class="fav-tab-label">寵物名字</span><span class="fav-tab-count" data-fav-count="pet">0</span></button>
-  <button type="button" class="fav-tab" data-fav-tab="pen" aria-controls="fav-drawer" aria-expanded="false"><span class="fav-tab-label">筆名</span><span class="fav-tab-count" data-fav-count="pen">0</span></button>
+<div class="fav-open-wrap" id="fav-open-wrap">
+  <button type="button" class="fav-open" id="fav-open" aria-haspopup="dialog" aria-controls="fav-drawer" aria-expanded="false" aria-label="我的收藏，共 0 個"><span>我的收藏</span><span class="fav-open-count" id="fav-open-count">0</span></button>
 </div>
 <!-- SHARED:FAVTABS:END -->
 

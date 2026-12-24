@@ -228,8 +228,9 @@ const NG = (function () {
   }
 
   // ---------- 收藏（localStorage，見 10.5） ----------
-  // 兩個工具的收藏仍各自一把 key（ng_favorites_baby／ng_favorites_novel），資料不合併。
-  // 第二十四輪起兩個工具頁都能透過側邊標籤讀寫「兩把 key」（同源 localStorage 本來就讀得到），見 NOTES.md 第三十節。
+  // 每個工具的收藏各自一把 key（ng_favorites_<favKey>），資料不合併。任何一個工具頁都能從「我的收藏」抽屜
+  // 讀寫其他工具的收藏（同源 localStorage 本來就讀得到），見 NOTES.md 第三十節、第一百零九節。
+  // 新增工具時要在這裡手動加一筆，key 對應 data/tools.json 的 favKey；按鈕與切換鈕的 HTML 由 sync_shared_chrome.py 產生。
   const FAV_TOOLS = {
     baby: {
       label: "寶寶取名",
@@ -262,7 +263,7 @@ const NG = (function () {
       shareFields: ["name"],
     },
   };
-  // pageTool：目前所在的工具頁；viewTool：抽屜目前顯示哪個工具的收藏（由側邊標籤切換）。
+  // pageTool：目前所在的工具頁；viewTool：抽屜目前顯示哪個工具的收藏（由抽屜裡的切換鈕切換，每次打開都從 pageTool 開始）。
   const favState = { pageTool: null, viewTool: null };
 
   function favKey(tool) {
@@ -317,7 +318,7 @@ const NG = (function () {
   // ---------- 分享（把單一候選編碼進網址參數，見 10.5） ----------
   // 注意：payload 是 base64 字串本身（未手動 encodeURIComponent），
   // URLSearchParams.set / .get 已自動處理網址層級的編碼/解碼，不需要再手動包一層。
-  // 第二十四輪（側邊標籤跨工具收藏）：tool 選填。在 A 工具頁分享 B 工具的收藏時，連結要指向 B 工具頁
+  // 第二十四輪（跨工具收藏）：tool 選填。在 A 工具頁分享 B 工具的收藏時，連結要指向 B 工具頁
   // （分享區要用 B 工具的卡片渲染），所以 tool 不是目前頁面的工具時改用 "../<B 的資料夾>/" 當網址基底；
   // 沒傳或就是目前工具時維持原本「目前網址去掉參數」的做法。
   function buildShareUrl(candidate, tool) {
@@ -596,12 +597,13 @@ const NG = (function () {
     };
   }
 
-  // ---------- 收藏抽屜＋側邊標籤（第二十四輪，見 NOTES.md 第三十節；取代第十九輪的懸浮按鈕） ----------
-  // 兩個工具頁用同一組 DOM：#fav-tabs（兩個側邊標籤 [data-fav-tab="baby|novel"]）、#fav-drawer（抽屜本體）、
-  // #fav-drawer-overlay（遮罩）、#fav-drawer-close、#fav-drawer-tool／#fav-drawer-count（抽屜標題）、
-  // #fav-drawer-cross-note（看的是另一個工具時的說明）、#favorites-empty-hint、#favorites-grid。
-  // 點標籤＝打開抽屜並顯示「那個標籤的工具」的收藏；抽屜已開著時點同一個標籤＝關閉，點另一個＝切換。
-  // 點遮罩、按 Esc、點 × 都會關，開著時鎖住頁面捲動。
+  // ---------- 「我的收藏」按鈕＋收藏抽屜（見 NOTES.md 第三十節、第一百零九節） ----------
+  // 每個工具頁用同一組 DOM（partials/favtabs.html）：#fav-open（按鈕，#fav-open-count 是所有工具的總和）、
+  // #fav-drawer（抽屜本體）、#fav-drawer-overlay（遮罩）、#fav-drawer-close、#fav-drawer-clear、
+  // #fav-switch（切換鈕 [data-fav-switch="<favKey>"]）、#fav-drawer-cross-note（看的是另一個工具時的說明）、
+  // #favorites-empty-hint、#favorites-grid、#fav-clear-all（清空所有工具的收藏）。
+  // 按下按鈕＝打開抽屜並顯示目前頁面這個工具的收藏，再用切換鈕看其他工具。
+  // 點遮罩、按 Esc、點 × 都會關，焦點回到按鈕；開著時鎖住頁面捲動。
   //
   // 抽屜裡的收藏卡一律由這裡的 renderFavoriteCard 渲染（不再用各工具的 renderCandidateCard），
   // 因為在 A 工具頁要能渲染 B 工具的收藏，而 A 頁沒有載入 B 的 js。兩個工具的卡片在「沒有鎖定」時
@@ -660,9 +662,14 @@ const NG = (function () {
     favBtn.dataset.favTool = tool; // 讓 syncFavoriteButtons 知道這顆按鈕要對照哪一把 key
     favBtn.textContent = isFavorited(tool, c.id) ? "已收藏" : "收藏";
     favBtn.addEventListener("click", () => {
+      const index = Array.from(card.parentNode.children).indexOf(card);
       const nowFav = toggleFavorite(tool, c);
       toast(nowFav ? "已加入收藏" : "已取消收藏");
       refreshFavorites();
+      // 列表重畫後原本的按鈕已經不在，焦點移到補上來的那張卡；一張都不剩就移到 ×，鍵盤操作才不會掉到抽屜外面。
+      const left = document.querySelectorAll("#favorites-grid [data-fav-id]");
+      const next = left[Math.min(index, left.length - 1)] || document.getElementById("fav-drawer-close");
+      if (next) next.focus({ preventScroll: true });
     });
     actions.appendChild(favBtn);
 
@@ -681,23 +688,41 @@ const NG = (function () {
     return card;
   }
 
-  // 收藏狀態一變（任何一邊新增/移除）就呼叫：更新兩個標籤的數字、抽屜標題、同步頁面上所有收藏按鈕、
+  // 收藏狀態一變（任何一邊新增/移除）就呼叫：更新按鈕總數與切換鈕、同步頁面上所有收藏按鈕、
   // 重畫抽屜目前顯示的那個工具的收藏列表。各工具頁的結果卡收藏後也呼叫這個（見 baby-name.js／novel-name.js）。
   function refreshFavorites() {
+    const counts = {};
+    let total = 0;
     Object.keys(FAV_TOOLS).forEach((tool) => {
-      const n = String(getFavorites(tool).length);
-      document.querySelectorAll('[data-fav-count="' + tool + '"]').forEach((el) => { el.textContent = n; });
+      counts[tool] = getFavorites(tool).length;
+      total += counts[tool];
+      document.querySelectorAll('[data-fav-count="' + tool + '"]').forEach((el) => { el.textContent = String(counts[tool]); });
     });
+    const openBtn = document.getElementById("fav-open");
+    const totalEl = document.getElementById("fav-open-count");
+    if (totalEl) totalEl.textContent = String(total);
+    if (openBtn) openBtn.setAttribute("aria-label", "我的收藏，共 " + total + " 個");
+
+    // 切換鈕：目前頁面的工具一定在，其他工具有收藏才出現；正在看的工具就算剛被清空也先留著，切換或關閉後才消失。
+    // 只剩一顆時整排不顯示。
+    const switchEl = document.getElementById("fav-switch");
+    if (switchEl) {
+      let shown = 0;
+      switchEl.querySelectorAll("[data-fav-switch]").forEach((btn) => {
+        const t = btn.dataset.favSwitch;
+        const show = t === favState.pageTool || t === favState.viewTool || counts[t] > 0;
+        btn.hidden = !show;
+        btn.setAttribute("aria-pressed", String(t === favState.viewTool));
+        if (show) shown += 1;
+      });
+      switchEl.hidden = shown < 2;
+    }
     if (favState.pageTool) syncFavoriteButtons(favState.pageTool);
 
     const tool = favState.viewTool;
     const gridEl = document.getElementById("favorites-grid");
     if (!tool || !gridEl) return;
     const favs = getFavorites(tool).slice().reverse(); // 最近收藏的排前面
-    const toolEl = document.getElementById("fav-drawer-tool");
-    const countEl = document.getElementById("fav-drawer-count");
-    if (toolEl) toolEl.textContent = FAV_TOOLS[tool].label;
-    if (countEl) countEl.textContent = String(favs.length);
 
     const note = document.getElementById("fav-drawer-cross-note");
     if (note) {
@@ -721,7 +746,16 @@ const NG = (function () {
 
     // 第四十四節：沒有收藏時「清空收藏」沒有對象可清，藏起來，避免使用者點了才發現沒東西可清。
     const clearBtn = document.getElementById("fav-drawer-clear");
-    if (clearBtn) clearBtn.hidden = favs.length === 0;
+    if (clearBtn) {
+      clearBtn.hidden = favs.length === 0;
+      clearBtn.textContent = "清空" + FAV_TOOLS[tool].label + "收藏";
+    }
+    // 只有一個工具有收藏時，上面那顆就夠用，兩個以上才出現「清空全部收藏」。
+    const clearAllBtn = document.getElementById("fav-clear-all");
+    if (clearAllBtn) {
+      clearAllBtn.hidden = Object.values(counts).filter((n) => n > 0).length < 2;
+      clearAllBtn.textContent = "清空全部收藏（" + total + "）";
+    }
   }
 
   // 候選卡的收藏按鈕帶 data-fav-id，收藏狀態一變就把頁面上所有同一個 id 的按鈕同步成最新狀態。
@@ -741,14 +775,14 @@ const NG = (function () {
     const drawer = document.getElementById("fav-drawer");
     const overlay = document.getElementById("fav-drawer-overlay");
     const closeBtn = document.getElementById("fav-drawer-close");
-    const tabs = Array.from(document.querySelectorAll("[data-fav-tab]"));
-    if (!drawer || !overlay || tabs.length === 0) return;
-    let lastTrigger = null;
+    const openBtn = document.getElementById("fav-open");
+    const switchBtns = Array.from(document.querySelectorAll("[data-fav-switch]"));
+    if (!drawer || !overlay || !openBtn) return;
+    const drawerBody = drawer.querySelector(".fav-drawer-body");
 
     // 第五十一節：收藏只存在這台裝置的瀏覽器，第一次打開抽屜時在列表最上方提醒一次，之後不再出現。
-    // 用 localStorage 旗標記「看過了」；兩個工具頁共用同一把旗標（同源），在哪一頁先看過都算。
-    // 判斷時機是「從關閉變打開」的那一次 open()：抽屜開著時點另一個標籤切換工具也會呼叫 open()，
-    // 那時不重新判斷，提示在這次打開期間維持顯示，關掉再開才消失。
+    // 用 localStorage 旗標記「看過了」；各工具頁共用同一把旗標（同源），在哪一頁先看過都算。
+    // 只在 open() 判斷：抽屜開著時切換工具不重新判斷，提示在這次打開期間維持顯示，關掉再開才消失。
     // localStorage 不可用（隱私模式等）時讀寫都會丟例外，這種情況收藏本來就存不住，每次打開都提醒。
     const STORAGE_WARNING_KEY = "ng_fav_warning_seen";
     const storageWarning = document.createElement("p");
@@ -756,7 +790,6 @@ const NG = (function () {
     storageWarning.id = "fav-storage-warning";
     storageWarning.hidden = true;
     storageWarning.textContent = "💡 收藏只存在這台裝置的瀏覽器裡，清除瀏覽資料或換手機、換電腦就看不到了；想長期保留，請用卡片上的「分享」產生網址存起來。";
-    const drawerBody = drawer.querySelector(".fav-drawer-body");
     if (drawerBody) drawerBody.insertBefore(storageWarning, drawerBody.firstChild);
     function shouldShowStorageWarning() {
       try {
@@ -771,25 +804,21 @@ const NG = (function () {
     function isOpen() {
       return drawer.classList.contains("open");
     }
-    function markTabs() {
-      tabs.forEach((t) => {
-        const active = isOpen() && t.dataset.favTab === favState.viewTool;
-        t.classList.toggle("active", active);
-        t.setAttribute("aria-expanded", String(active));
-      });
-    }
-    function open(tool, trigger) {
-      if (!isOpen()) storageWarning.hidden = !shouldShowStorageWarning();
+    // 切換到某個工具的收藏，列表從頭看起。
+    function show(tool) {
       favState.viewTool = tool;
-      lastTrigger = trigger || null;
       refreshFavorites();
+      if (drawerBody) drawerBody.scrollTop = 0;
+    }
+    function open() {
+      storageWarning.hidden = !shouldShowStorageWarning();
+      show(pageTool);
       drawer.classList.add("open");
       drawer.setAttribute("aria-hidden", "false");
       overlay.hidden = false;
       document.body.classList.add("fav-drawer-open");
       document.body.style.overflow = "hidden";
-      markTabs();
-      drawer.querySelector(".fav-drawer-body").scrollTop = 0;
+      openBtn.setAttribute("aria-expanded", "true");
       if (closeBtn) closeBtn.focus();
     }
     function close() {
@@ -799,14 +828,15 @@ const NG = (function () {
       overlay.hidden = true;
       document.body.classList.remove("fav-drawer-open");
       document.body.style.overflow = "";
-      markTabs();
-      if (lastTrigger) lastTrigger.focus();
+      openBtn.setAttribute("aria-expanded", "false");
+      openBtn.focus({ preventScroll: true });
     }
-    tabs.forEach((t) => {
-      t.addEventListener("click", () => {
-        const tool = t.dataset.favTab;
-        if (isOpen() && favState.viewTool === tool) close();
-        else open(tool, t);
+    openBtn.addEventListener("click", open);
+    switchBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        show(btn.dataset.favSwitch);
+        // 從已清空的工具切回目前工具時，整排切換鈕可能跟著收起，焦點改放在 ×。
+        if (btn.offsetParent === null && closeBtn) closeBtn.focus();
       });
     });
     overlay.addEventListener("click", close);
@@ -821,52 +851,81 @@ const NG = (function () {
         clearAllFavorites(tool);
         refreshFavorites();
         toast("已清空「" + FAV_TOOLS[tool].label + "」的收藏");
+        if (closeBtn) closeBtn.focus(); // 清空鈕這時已經藏起來，焦點要有地方去
       });
     }
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+    const clearAllBtn = document.getElementById("fav-clear-all");
+    if (clearAllBtn) {
+      clearAllBtn.addEventListener("click", () => {
+        const tools = Object.keys(FAV_TOOLS);
+        const n = tools.reduce((sum, tool) => sum + getFavorites(tool).length, 0);
+        if (n === 0) return;
+        if (!window.confirm("確定要清空所有工具的 " + n + " 筆收藏嗎？這個動作無法復原。")) return;
+        tools.forEach(clearAllFavorites); // 只動各工具的 ng_favorites_ key，其他本機資料不碰
+        show(pageTool);
+        toast("已清空全部收藏");
+        if (closeBtn) closeBtn.focus();
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if (!isOpen()) return;
+      if (e.key === "Escape") close();
+      if (e.key !== "Tab") return;
+      // 抽屜開著時 Tab 只在抽屜裡循環，不會跑到遮罩後面的頁面。
+      const items = Array.from(drawer.querySelectorAll("button, a[href]")).filter((el) => el.offsetParent !== null);
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = drawer.contains(document.activeElement);
+      if (e.shiftKey && (!inside || document.activeElement === first)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (!inside || document.activeElement === last)) {
+        e.preventDefault();
+        first.focus();
+      }
+    });
     // 同一個瀏覽器的其他分頁（例如另一個工具頁）改了收藏時，storage 事件會通知這一頁，數字跟列表即時同步。
     window.addEventListener("storage", (e) => {
       if (e.key === null || (e.key && e.key.indexOf("ng_favorites_") === 0)) refreshFavorites();
     });
 
-    initFavTabsAdAvoidance(isOpen);
+    initFavOpenAdAvoidance(isOpen);
   }
 
-  // 第五十一節：較窄螢幕（<1100px）收藏標籤 position:fixed 貼在畫面底邊，捲動時任何文件流元素都會從它底下經過，
-  // 廣告版位（.ad-slot）經過那一段時會被標籤蓋住（實測 375px 寬最多蓋住佔位圖約 65～70%）。
-  // 加大 .ad-slot 的 margin 只會改變「哪一個捲動位置」重疊，捲動途中一定還是會掃過，所以改成：
-  // 只有當某個廣告版位真的進到標籤所在的那條底邊範圍時，標籤暫時往下收進畫面外（body.fav-tabs-yield），
-  // 廣告一離開就自動滑回來。不動 z-index（標籤不會躲到廣告後面點不到），也不永久移位。
-  // 抽屜開著、或標籤正有鍵盤焦點時一律不收，避免使用者正在操作時標籤消失。
-  function initFavTabsAdAvoidance(isDrawerOpen) {
-    const tabsEl = document.getElementById("fav-tabs");
-    if (!tabsEl || !window.matchMedia) return;
+  // 第五十一節：較窄螢幕（<1100px）「我的收藏」按鈕 position:fixed 在右下角，捲動時任何文件流元素都會從它底下經過，
+  // 廣告版位（.ad-slot）經過那一段時會被按鈕蓋住。加大 .ad-slot 的 margin 只會改變「哪一個捲動位置」重疊，
+  // 捲動途中一定還是會掃過，所以改成：只有當某個廣告版位真的進到按鈕所在的範圍時，按鈕暫時往下收進畫面外
+  // （body.fav-open-yield），廣告一離開就自動滑回來。不動 z-index（按鈕不會躲到廣告後面點不到），也不永久移位。
+  // 抽屜開著、或按鈕正有鍵盤焦點時一律不收，避免使用者正在操作時按鈕消失。
+  function initFavOpenAdAvoidance(isDrawerOpen) {
+    const wrapEl = document.getElementById("fav-open-wrap");
+    if (!wrapEl || !window.matchMedia) return;
     const narrow = window.matchMedia("(max-width: 1099px)");
-    // 廣告貼近標籤上緣這個距離就先收：涵蓋標籤陰影，加上收起動畫（0.18s）期間快速捲動多走的距離，
-    // 避免動畫還沒收完、廣告已經滑進標籤範圍的瞬間重疊。
+    // 廣告貼近按鈕上緣這個距離就先收：涵蓋按鈕陰影，加上收起動畫（0.18s）期間快速捲動多走的距離，
+    // 避免動畫還沒收完、廣告已經滑進按鈕範圍的瞬間重疊。
     const GAP = 24;
 
     // 直接在 scroll 事件裡判斷、不另外包 requestAnimationFrame：瀏覽器本來就是每個畫格最多派發一次 scroll，
     // 這裡每次只讀幾個元素的位置，成本很低；而且少一層非同步，捲動當下就能決定收不收。
     function update() {
-      let yieldTabs = false;
-      // 只看「鍵盤聚焦」（:focus-visible）：用手點標籤關掉抽屜後，焦點會還給標籤按鈕且一直留在上面，
-      // 如果用一般 focus 判斷，之後整段瀏覽標籤都不會再讓位。
-      if (narrow.matches && !isDrawerOpen() && !tabsEl.querySelector(":focus-visible")) {
-        // .fav-tabs 外框本身不位移（收起時位移的是裡面的 .fav-tab），所以它的位置永遠是標籤的「原位」。
-        const t = tabsEl.getBoundingClientRect();
-        yieldTabs = Array.from(document.querySelectorAll(".ad-slot")).some((ad) => {
+      let yieldOpen = false;
+      // 只看「鍵盤聚焦」（:focus-visible）：用手點關掉抽屜後，焦點會還給按鈕且一直留在上面，
+      // 如果用一般 focus 判斷，之後整段瀏覽按鈕都不會再讓位。
+      if (narrow.matches && !isDrawerOpen() && !wrapEl.querySelector(":focus-visible")) {
+        // 外框本身不位移（收起時位移的是裡面的 .fav-open），所以它的位置永遠是按鈕的「原位」。
+        const t = wrapEl.getBoundingClientRect();
+        yieldOpen = Array.from(document.querySelectorAll(".ad-slot")).some((ad) => {
           const a = ad.getBoundingClientRect();
           if (a.height === 0) return false; // 在 hidden 區塊裡（例如還沒產生結果）
           return a.bottom > t.top - GAP && a.top < t.bottom && a.right > t.left && a.left < t.right;
         });
       }
-      document.body.classList.toggle("fav-tabs-yield", yieldTabs);
+      document.body.classList.toggle("fav-open-yield", yieldOpen);
     }
     window.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
-    tabsEl.addEventListener("focusin", update);
-    tabsEl.addEventListener("focusout", update);
+    wrapEl.addEventListener("focusin", update);
+    wrapEl.addEventListener("focusout", update);
     // 產生結果、切換表單步驟等版面變化不一定伴隨捲動，用 ResizeObserver 監看頁面高度變化補判斷一次。
     if (window.ResizeObserver) new ResizeObserver(update).observe(document.body);
     update();

@@ -71,6 +71,10 @@
   function $all(sel) { return Array.from(document.querySelectorAll(sel)); }
 
   async function init() {
+    // 收藏不需要字庫，先啟用：字庫還在載入或載入失敗時，「我的收藏」也能用。
+    NG.initFavoritesDrawer("baby");
+    refreshFavoritesSection();
+
     const [cb, be] = await Promise.all([
       fetch("../data/chars-base.json").then((r) => r.json()),
       fetch("../data/baby-extra.json").then((r) => r.json()),
@@ -87,8 +91,6 @@
     bindStepNav();
     bindResultActions();
     bindResetForm();
-    NG.initFavoritesDrawer("baby");
-    refreshFavoritesSection();
 
     let sharedList = null;
     const sharedAll = NG.readSharedAllFromUrl();
@@ -202,7 +204,7 @@
   }
 
   // 收藏查看區塊（5.：候選卡收藏/取消收藏時都要呼叫，讓區塊即時同步）。
-  // 第二十四輪：抽屜與兩個側邊標籤（寶寶取名／小說取名）由 shared.js 統一渲染，見 NOTES.md 第三十節。
+  // 「我的收藏」按鈕與抽屜由 shared.js 統一渲染，見 NOTES.md 第三十節、第一百零九節。
   function refreshFavoritesSection() {
     NG.refreshFavorites();
   }

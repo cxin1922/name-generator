@@ -1,0 +1,698 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+「我的收藏」按鈕與抽屜的自動測試（2026-12-24，需要 Python 版 Playwright 與 Chromium）。
+
+用法（從專案根目錄執行。頁面直接讀專案裡的檔案，不用開伺服器，也不會碰到別的預覽分頁的收藏）：
+    python -X utf8 scripts/test_favorites.py                 # 平行跑完全部段落
+    python -X utf8 scripts/test_favorites.py --part=switch   # 只跑一段
+    python -X utf8 scripts/test_favorites.py --shots=資料夾   # 另外存截圖
+    其他參數：--tool=baby（layout 段只測一個工具）
+
+段落：
+    layout  五個工具頁 × 四種寬度 × 0 筆／單一工具／五個工具：按鈕位置、總數、不重疊、不擋頁尾、抽屜滑出方向、換行
+    toggle  五個工具頁從候選卡收藏與取消，數字即時更新；其他分頁同步；舊資料照常顯示
+    switch  切換、保留空的切換鈕、跨工具說明、清空只清目前的工具、首次提醒
+    share   複製、取消收藏、分享內容（筆名只帶名字）、分享連結打得開
+    keys    鍵盤操作、焦點、aria 屬性、storage 無法使用
+    ten     模擬 10 個工具；廣告版位讓位
+    clear   清空全部收藏：出現條件、取消與確認、其他本機資料不受影響、其他分頁同步
+    early   字庫延遲或載入失敗時，五個工具頁的收藏都能用
+    others  菜市場名頁、文章頁、首頁等沒有這顆按鈕；tools.json 與 FAV_TOOLS 對得上
+任何一項不符就印出來並以結束碼 1 結束。
+"""
+import base64
+import json
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.parse import parse_qs, quote, unquote, urlparse
+
+ROOT = Path(__file__).resolve().parent.parent
+PARTS = ["layout", "toggle", "switch", "share", "keys", "ten", "clear", "early", "others"]
+OPT = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
+BASE = "http://127.0.0.1:9"  # 只是名義上的網址，內容由 serve() 從檔案供應；本機網址才能用剪貼簿
+
+TOOLS = [t for t in json.loads((ROOT / "data/tools.json").read_text(encoding="utf-8"))["tools"] if t.get("favKey")]
+KEYS = [t["favKey"] for t in TOOLS]
+LABEL = {t["favKey"]: t["favLabel"] for t in TOOLS}
+URL = {t["favKey"]: t["url"] for t in TOOLS}
+SIZES = {360: 640, 375: 812, 768: 1024, 1280: 800}
+
+# 收藏資料照各工具實際存的格式（含 savedAt），用來確認改版前存的收藏照常出現。名字都是虛構的。
+SAMPLE = {
+    "baby": [("江永澄", "永：長久\n澄：清澈"), ("許菁瑜", "菁：精華\n瑜：美玉")],
+    "novel": [("沈知雅", "知：明白\n雅：高雅")],
+    "english": [("Emma", "美國近年很常見"), ("Riley", "美國近年常見")],
+    "pet": [("麻糬", "外皮軟糯的點心")],
+    "pen": [("慢雪", "飄得很慢的雪"), ("淺霧", "淺：顏色淡\n霧：薄霧"), ("雲起", "行到水窮處，坐看雲起時"), ("問雲", "問：詢問\n雲：白雲")],
+}
+
+
+def favs(key, n=None):
+    items = SAMPLE.get(key, [("測試" + key, "測試資料")])
+    items = items if n is None else [items[i % len(items)] for i in range(n)]
+    return [{"savedAt": 1700000000000 + i, "id": f"{key}-old-{i}", "tool": key, "fullName": a, "name": a,
+             "meaningSummary": b, "matchedTags": [], "secretNote": "不該出現在筆名分享網址"} for i, (a, b) in enumerate(items)]
+
+
+class Check:
+    def __init__(self):
+        self.n = 0
+        self.bad = []
+
+    def __call__(self, cond, what, detail=""):
+        self.n += 1
+        if not cond:
+            self.bad.append(what)
+            print("不符：" + what + (f"　→ {detail}" if detail != "" else ""))
+
+
+ok = Check()
+
+
+def serve(route):
+    path = unquote(urlparse(route.request.url).path)
+    file = ROOT / path.lstrip("/")
+    if file.is_dir():
+        file = file / "index.html"
+    elif not file.suffix:
+        file = file.with_suffix(".html")
+    if file.is_file():
+        route.fulfill(path=str(file))
+    else:
+        route.fulfill(status=404, body="")
+
+
+class Site:
+    """每個情境開一個全新的瀏覽器設定檔；收集 console 錯誤。"""
+
+    def __init__(self, browser):
+        self.browser = browser
+
+    def open(self, path, width=375, store=None, seen=True, route=None, expect_fail=False):
+        ctx = self.browser.new_context(viewport={"width": width, "height": SIZES.get(width, 800)}, has_touch=width < 1100)
+        ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=BASE)
+        # 不連外部網站（分析、廣告、字型）
+        ctx.route(lambda u: not u.startswith(BASE), lambda r: r.abort())
+        ctx.route(BASE + "/**", serve)
+        data = {"ng_favorites_" + k: json.dumps(v, ensure_ascii=False) for k, v in (store or {}).items()}
+        if seen:
+            data["ng_fav_warning_seen"] = "1"
+        ctx.add_init_script("if (location.origin === %s && !localStorage.__seeded) { localStorage.__seeded = 1; const d = %s;"
+                            " Object.keys(d).forEach((k) => localStorage.setItem(k, d[k])); }" % (json.dumps(BASE), json.dumps(data)))
+        if route:
+            route(ctx)
+        page = ctx.new_page()
+        if not expect_fail:
+            self.watch(page, path.split("?")[0])
+        page.goto(BASE + path, wait_until="load")
+        self.ready(page)
+        return page
+
+    def ready(self, page):
+        """等收藏啟用（首次提醒那一段是啟用時才放進抽屜的）。"""
+        if page.locator("#fav-open").count():
+            page.wait_for_selector("#fav-storage-warning", state="attached")
+        page.wait_for_timeout(100)
+
+    def watch(self, page, where):
+        page.on("pageerror", lambda e: ok(False, f"{where} 程式錯誤", str(e)))
+        page.on("console", lambda m: m.type == "error" and "ERR_FAILED" not in m.text and ok(False, f"{where} console 錯誤", m.text))
+
+
+def total(page):
+    return page.locator("#fav-open-count").text_content()
+
+
+def chips(page):
+    if not page.locator("#fav-switch").is_visible():
+        return []
+    return [" ".join(x.split()) for x in page.locator(".fav-switch-btn:visible").all_inner_texts()]
+
+
+def names(page):
+    return page.locator("#favorites-grid .candidate-name").all_inner_texts()
+
+
+def settle(page):
+    """等抽屜的滑動動畫真的跑完（機器忙的時候固定秒數不夠）。"""
+    page.evaluate("Promise.all(document.querySelector('#fav-drawer').getAnimations().map((a) => a.finished.catch(() => 0))).then(() => 0)")
+
+
+def open_drawer(page):
+    page.click("#fav-open")
+    settle(page)
+
+
+def rect(page, sel):
+    return page.evaluate("(s) => { const r = document.querySelector(s).getBoundingClientRect(); return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}; }", sel)
+
+
+def apart(a, b, gap=0):
+    return a["r"] + gap <= b["l"] or b["r"] + gap <= a["l"] or a["b"] + gap <= b["t"] or b["b"] + gap <= a["t"]
+
+
+def no_hscroll(page):
+    return page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+
+def scroll_bottom(page):
+    """捲到最底並等穩定。名字資料載完時頁面高度與捲動位置還會變一次，所以沒停在底部就再捲。"""
+    for _ in range(10):
+        page.evaluate("window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })")
+        page.wait_for_timeout(400)
+        if page.evaluate("scrollY + innerHeight >= document.documentElement.scrollHeight - 1"):
+            return
+    ok(False, "捲不到頁面底部")
+
+
+def shot(page, name):
+    if OPT.get("shots"):
+        page.screenshot(path=str(Path(OPT["shots"]) / name))
+
+
+# 目前頁尾最後一行（版權）裡，每一行文字的實際範圍都不能被指定元素蓋住
+COVERED = """(sel) => {
+  const b = document.querySelector(sel).getBoundingClientRect(); const out = [];
+  const w = document.createTreeWalker(document.querySelector('.site-footer'), NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) { if (!w.currentNode.data.trim()) continue; const r = document.createRange(); r.selectNodeContents(w.currentNode);
+    for (const x of r.getClientRects()) if (x.width && x.right > b.left && x.left < b.right && x.bottom > b.top && x.top < b.bottom) out.push(w.currentNode.data.trim().slice(0, 12)); }
+  document.querySelectorAll('.site-footer a').forEach((a) => { const x = a.getBoundingClientRect();
+    if (x.right > b.left && x.left < b.right && x.bottom > b.top && x.top < b.bottom) out.push('連結 ' + (a.title || a.textContent)); });
+  return out; }"""
+
+
+def check_layout(page, where, width):
+    H = SIZES.get(width, 800)
+    ok(no_hscroll(page), where + " 不能左右捲動")
+    b = rect(page, "#fav-open")
+    cw = page.evaluate("document.documentElement.clientWidth")
+    ok(page.locator("#fav-open").count() == 1 and page.locator("#fav-open").is_visible(), where + " 有一顆按鈕")
+    css = page.evaluate("(() => { const s = getComputedStyle(document.querySelector('#fav-open')); return [s.backgroundColor, s.color, s.writingMode]; })()")
+    ok(css[:2] == ["rgb(140, 46, 36)", "rgb(255, 255, 255)"], where + " 紅底白字", css)
+    if width >= 1100:
+        ok(css[2] == "vertical-rl" and abs(b["r"] - cw) < 1 and abs((b["t"] + b["b"]) / 2 - H / 2) < 2, where + " 直排貼右緣置中", b)
+        ok(b["l"] >= rect(page, "main .container, main.container, .container")["r"] - 1, where + " 沒壓到內容欄", b)
+    else:
+        ok(css[2] == "horizontal-tb" and abs(cw - b["r"] - 16) < 1 and abs(H - b["b"] - 16) < 1 and b["h"] >= 44, where + " 右下角膠囊", b)
+    scroll_bottom(page)
+    top = page.locator(".back-to-top.is-visible")
+    ok(top.count() == 1, where + " 捲到底時有回到最上方")
+    if top.count():
+        ok(apart(rect(page, "#fav-open"), rect(page, ".back-to-top"), 8), where + " 按鈕不和回到最上方重疊", [rect(page, "#fav-open"), rect(page, ".back-to-top")])
+    hit = page.evaluate(COVERED, "#fav-open")
+    ok(not hit, where + " 按鈕不擋頁尾", hit)
+    if width < 1100:
+        hit = page.evaluate(COVERED, ".back-to-top")
+        ok(not hit, where + " 回到最上方不擋頁尾", hit)
+    if width < 1100:
+        gap = rect(page, "#fav-open")["t"] - rect(page, ".footer-copyright")["b"]
+        ok(0 <= gap <= 40, where + " 頁尾留白剛好（0 到 40px）", gap)
+    page.evaluate("window.scrollTo({ top: 0, behavior: 'instant' })")
+
+
+def check_drawer(page, where, width, count):
+    H = SIZES.get(width, 800)
+    cw = page.evaluate("document.documentElement.clientWidth")
+    d = rect(page, "#fav-drawer")
+    if width >= 1100:
+        ok(abs(d["r"] - cw) < 1 and d["t"] == 0 and abs(d["b"] - H) < 1 and d["w"] == 420, where + " 抽屜貼右側", d)
+    else:
+        ok(d["l"] == 0 and abs(d["w"] - cw) < 1 and abs(d["b"] - H) < 1 and d["t"] >= 47, where + " 抽屜貼底", d)
+    ok(not page.locator("#fav-open").is_visible(), where + " 開啟時按鈕收起")
+    ok(page.locator("#fav-drawer-title").inner_text() == "我的收藏", where + " 標題")
+    got = page.evaluate("""() => { const h = document.querySelector('.fav-drawer-header').getBoundingClientRect();
+      const bs = [...document.querySelectorAll('.fav-drawer-header button')].filter((x) => x.offsetParent).map((x) => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, x.scrollWidth - x.clientWidth]; });
+      const s = document.querySelector('#fav-switch'); const t = document.querySelector('#fav-drawer-title').getBoundingClientRect();
+      let over = 0; bs.forEach((a, i) => bs.forEach((b, j) => { if (j > i && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) over += 1; }));
+      return { out: bs.filter((b) => b[0] < h.left || b[2] > h.right || b[4] > 0).length, over, side: s.scrollWidth - s.clientWidth, titleH: t.height }; }""")
+    ok(got["out"] == 0 and got["over"] == 0 and got["side"] <= 0 and got["titleH"] < 40, where + " 標題列與切換鈕不超出、不重疊、不左右滑", got)
+    ok(len(chips(page)) == count, where + f" 切換鈕 {count} 顆", chips(page))
+
+
+def part_layout(site):
+    for key in [OPT["tool"]] if OPT.get("tool") else KEYS:
+        for width in SIZES:
+            other = KEYS[0] if key != KEYS[0] else KEYS[1]
+            cases = [("0 筆", {}, 0), ("只有目前工具", {key: favs(key)}, 0), ("只有別的工具", {other: favs(other)}, 2),
+                     ("全部工具", {k: favs(k) for k in KEYS}, len(KEYS))]
+            for name, store, count in cases:
+                where = f"{key} {width} {name}"
+                page = site.open(URL[key], width, store)
+                want = sum(len(v) for v in store.values())
+                ok(total(page) == str(want), where + " 總數", total(page))
+                ok(page.locator("#fav-open").get_attribute("aria-label") == f"我的收藏，共 {want} 個", where + " aria-label")
+                if name in ("0 筆", "全部工具"):
+                    check_layout(page, where, width)
+                open_drawer(page)
+                check_drawer(page, where, width, count)
+                ok(names(page) == [f["fullName"] for f in reversed(store.get(key, []))], where + " 先顯示目前工具的收藏", names(page))
+                ok(page.locator("#favorites-empty-hint").is_visible() == (key not in store), where + " 空狀態文字")
+                ok(page.locator("#fav-drawer-clear").is_visible() == (key in store), where + " 清空鈕")
+                if count:
+                    order = [key] + [k for k in KEYS if k != key and k in store]
+                    ok(chips(page) == [f"{LABEL[k]} {len(store.get(k, []))}" for k in order], where + " 切換鈕順序與數量", chips(page))
+                page.context.close()
+
+
+def candidate_page(site, key, width=375, store=None):
+    """打開工具頁並產生候選卡。寶寶、小說用分享連結（表單步驟多），其他三個實際按產生。"""
+    if key in ("baby", "novel"):
+        c = {"id": key + "-new", "tool": key, "fullName": "沈知雅", "name": "知雅", "pinyin": "Shěn Zhīyǎ", "meaningSummary": "知：明白\n雅：高雅", "matchedTags": []}
+        raw = base64.b64encode(json.dumps(c, ensure_ascii=False).encode()).decode()
+        page = site.open(URL[key] + "?shared=" + raw.replace("+", "%2B").replace("/", "%2F").replace("=", "%3D"), width, store)
+        grid = "#shared-section"
+    else:
+        page = site.open(URL[key], width, store)
+        page.click("#btn-generate")
+        grid = "#candidate-grid"
+    page.wait_for_selector(grid + " .candidate-card [data-fav-id]")
+    return page, grid
+
+
+def part_toggle(site):
+    for key in KEYS:
+        other = KEYS[1] if key != KEYS[1] else KEYS[0]
+        page, grid = candidate_page(site, key, 375, {other: favs(other), key: favs(key)})
+        base = len(favs(other)) + len(favs(key))
+        ok(total(page) == str(base), f"{key} 舊資料計入總數", total(page))
+        btn = page.locator(grid + " [data-fav-id]").first
+        name = page.locator(grid + " .candidate-name").first.inner_text().split("\n")[0].strip()
+        btn.click()
+        ok(btn.inner_text() == "已收藏" and total(page) == str(base + 1), f"{key} 收藏後 +1", [btn.inner_text(), total(page)])
+        # 同一個瀏覽器的另一個分頁
+        page2 = page.context.new_page()
+        site.watch(page2, "第二分頁")
+        page2.goto(BASE + URL[other], wait_until="load")
+        site.ready(page2)
+        ok(total(page2) == str(base + 1), f"{key} 另一個工具頁看到同樣總數", total(page2))
+        btn.click()
+        page2.wait_for_timeout(200)
+        ok(btn.inner_text() == "收藏" and total(page) == str(base), f"{key} 取消後 -1", [btn.inner_text(), total(page)])
+        ok(total(page2) == str(base), f"{key} 另一個分頁即時同步", total(page2))
+        btn.click()
+        page.wait_for_timeout(100)
+        open_drawer(page)
+        ok(names(page)[:1] == [name] and len(names(page)) == len(favs(key)) + 1, f"{key} 抽屜最前面是剛收藏的，舊資料都在", [name, names(page)])
+        page.locator("#favorites-grid [data-fav-id]").first.click()
+        ok(btn.inner_text() == "收藏" and total(page) == str(base), f"{key} 抽屜裡取消，候選卡同步", [btn.inner_text(), total(page)])
+        page.context.close()
+
+
+def part_switch(site):
+    for key in KEYS:
+        width = 1280 if key == "novel" else 375
+        page = site.open(URL[key], width, {k: favs(k) for k in KEYS})
+        open_drawer(page)
+        for k in [x for x in KEYS if x != key]:
+            page.click(f'[data-fav-switch="{k}"]')
+            where = f"{key} 頁切到 {k}"
+            ok(names(page) == [f["fullName"] for f in reversed(favs(k))], where + " 內容", names(page))
+            pressed = page.locator('.fav-switch-btn[aria-pressed="true"]')
+            ok(pressed.count() == 1 and pressed.get_attribute("data-fav-switch") == k, where + " 只有一顆選取中")
+            ok(pressed.evaluate("(e) => getComputedStyle(e).backgroundColor") == "rgb(36, 33, 25)", where + " 選取中是深色底")
+            ok(LABEL[k] in page.locator("#fav-drawer-cross-note").inner_text(), where + " 跨工具說明")
+            ok(page.locator("#fav-drawer-cross-note a").get_attribute("href") == URL[k], where + " 前往連結")
+            ok(page.locator("#fav-drawer-clear").inner_text() == f"清空{LABEL[k]}收藏", where + " 清空鈕寫明工具")
+        page.click(f'[data-fav-switch="{key}"]')
+        ok(not page.locator("#fav-drawer-cross-note").is_visible(), f"{key} 切回後沒有跨工具說明")
+        page.context.close()
+
+    # 目前工具沒有收藏、另一個工具逐筆取消到空：留在空狀態，切換鈕保留；切回後消失
+    page = site.open(URL["pen"], 375, {"baby": favs("baby")})
+    open_drawer(page)
+    page.click('[data-fav-switch="baby"]')
+    before = rect(page, "#fav-drawer")
+    page.locator("#favorites-grid [data-fav-id]").first.click()
+    ok(chips(page) == ["筆名 0", "寶寶取名 1"], "取消一筆後數字", chips(page))
+    ok(page.evaluate("document.activeElement.dataset.favId") == "baby-old-0", "取消一筆後焦點在補上來的卡")
+    page.locator("#favorites-grid [data-fav-id]").first.click()
+    ok(chips(page) == ["筆名 0", "寶寶取名 0"] and page.locator('[data-fav-switch="baby"]').get_attribute("aria-pressed") == "true", "清到空仍停在原工具", chips(page))
+    ok(page.locator("#favorites-empty-hint").is_visible() and rect(page, "#fav-drawer") == before, "停在空的狀態，抽屜沒有跳動")
+    ok(page.evaluate("document.activeElement.id") == "fav-drawer-close", "清到空後焦點在關閉鈕")
+    page.click('[data-fav-switch="pen"]')
+    ok(chips(page) == [], "切回後只剩目前工具，整排不顯示", chips(page))
+    ok(page.evaluate("document.activeElement.id") == "fav-drawer-close", "整排收起後焦點在關閉鈕")
+    page.context.close()
+
+    # 清到空之後直接關閉再打開
+    page = site.open(URL["pen"], 375, {"baby": favs("baby"), "pen": favs("pen")})
+    texts = []
+    answer = {"accept": False}
+    page.on("dialog", lambda d: (texts.append(d.message), d.accept() if answer["accept"] else d.dismiss()))
+    open_drawer(page)
+    page.click('[data-fav-switch="baby"]')
+    page.click("#fav-drawer-clear")
+    ok(len(names(page)) == 2 and "寶寶取名" in texts[0] and "2 筆" in texts[0], "清空先確認並寫明工具，按取消不動", texts)
+    answer["accept"] = True
+    page.click("#fav-drawer-clear")
+    ok(names(page) == [] and total(page) == "4", "只清掉寶寶取名", total(page))
+    ok(page.evaluate("[localStorage.ng_favorites_baby, JSON.parse(localStorage.ng_favorites_pen).length]") == ["[]", 4], "筆名收藏沒動")
+    ok(chips(page) == ["筆名 4", "寶寶取名 0"], "清空後切換鈕保留", chips(page))
+    page.click("#fav-drawer-close")
+    open_drawer(page)
+    ok(chips(page) == [] and len(names(page)) == 4, "關閉再打開回到目前工具", chips(page))
+    page.context.close()
+
+    # 首次提醒只出現一次
+    page = site.open(URL["pet"], 375, {"pet": favs("pet")}, seen=False)
+    open_drawer(page)
+    ok(page.locator("#fav-storage-warning").is_visible(), "第一次打開有提醒")
+    page.click("#fav-drawer-close")
+    open_drawer(page)
+    ok(not page.locator("#fav-storage-warning").is_visible(), "第二次打開沒有提醒")
+    page.context.close()
+
+
+def part_share(site):
+    page = site.open(URL["baby"], 375, {k: favs(k) for k in KEYS})
+    open_drawer(page)
+    links = {}
+    for k in KEYS:
+        page.click(f'[data-fav-switch="{k}"]')
+        card = page.locator("#favorites-grid .candidate-card").first
+        last = favs(k)[-1]
+        card.get_by_role("button", name="複製", exact=True).click()
+        ok(page.evaluate("navigator.clipboard.readText()") == last["fullName"], k + " 複製")
+        card.get_by_role("button", name="分享", exact=True).click()
+        url = page.evaluate("navigator.clipboard.readText()")
+        links[k] = url
+        u = urlparse(url)
+        got = json.loads(base64.b64decode(parse_qs(u.query)["shared"][0]))
+        ok(u.path == URL[k], k + " 分享連到自己的工具頁", url)
+        ok(got == ({"name": last["name"]} if k == "pen" else last), k + " 分享內容", got)
+    page.context.close()
+    for k in ("baby", "pen"):
+        page = site.open(links[k][len(BASE):], 375)
+        page.locator("#shared-section .candidate-card").wait_for()
+        ok(favs(k)[-1]["fullName"] in page.locator("#shared-section").inner_text(), k + " 分享連結打得開")
+        page.context.close()
+
+
+def part_keys(site):
+    active = "(() => { const e = document.activeElement; return e.id || e.dataset.favSwitch || e.textContent.trim(); })()"
+    for width in (375, 1280):
+        page = site.open(URL["pen"], width, {k: favs(k) for k in KEYS})
+        ok(page.locator("#fav-drawer").get_attribute("aria-hidden") == "true", f"{width} 關閉時 aria-hidden")
+        page.focus("#fav-open")
+        page.keyboard.press("Enter")
+        settle(page)
+        ok(page.evaluate(active) == "fav-drawer-close", f"{width} 打開後焦點在關閉鈕", page.evaluate(active))
+        d = page.locator("#fav-drawer")
+        ok([d.get_attribute(a) for a in ("role", "aria-modal", "aria-hidden")] == ["dialog", "true", "false"], f"{width} 對話框屬性")
+        ok(page.locator("#fav-open").get_attribute("aria-expanded") == "true", f"{width} aria-expanded")
+        page.keyboard.press("Tab")
+        ok(page.evaluate(active) == "pen", f"{width} Tab 到第一顆切換鈕", page.evaluate(active))
+        page.keyboard.press("Tab")
+        page.keyboard.press("Space")
+        ok(page.evaluate(active) == "baby" and names(page) == ["許菁瑜", "江永澄"], f"{width} 空白鍵切換", names(page))
+        for _ in range(40):
+            page.keyboard.press("Tab")
+            if not page.evaluate("document.querySelector('#fav-drawer').contains(document.activeElement)"):
+                ok(False, f"{width} Tab 跑出抽屜", page.evaluate(active))
+                break
+        page.focus("#fav-drawer-clear")
+        page.keyboard.press("Shift+Tab")
+        ok(page.evaluate(active) == "fav-clear-all", f"{width} Shift+Tab 從第一個回到最後一個", page.evaluate(active))
+        page.keyboard.press("Escape")
+        settle(page)
+        ok(page.evaluate(active) == "fav-open" and not page.locator("#fav-drawer").is_visible(), f"{width} Esc 關閉，焦點回按鈕", page.evaluate(active))
+        ok(page.locator("#fav-open").get_attribute("aria-expanded") == "false" and page.evaluate("document.body.style.overflow") == "", f"{width} 關閉後狀態還原")
+        open_drawer(page)
+        page.mouse.click(10, 10)
+        settle(page)
+        ok(page.evaluate(active) == "fav-open" and not page.locator("#fav-drawer").is_visible(), f"{width} 點遮罩關閉")
+        open_drawer(page)
+        page.click("#fav-drawer-close")
+        ok(page.evaluate(active) == "fav-open", f"{width} 按 × 關閉")
+        page.context.close()
+
+    # storage 無法使用：頁面不出錯，每次打開都提醒
+    page = site.open(URL["english"], 375)
+    page.context.add_init_script("Storage.prototype.getItem = Storage.prototype.setItem = function () { throw new Error('blocked'); };")
+    page.reload(wait_until="load")
+    site.ready(page)
+    ok(total(page) == "0", "storage 無法使用時顯示 0", total(page))
+    for i in (1, 2):
+        open_drawer(page)
+        ok(page.locator("#fav-storage-warning").is_visible(), f"storage 無法使用，第 {i} 次打開仍提醒")
+        page.click("#fav-drawer-close")
+    page.context.close()
+
+    # 收藏資料壞掉：不影響其他工具
+    page = site.open(URL["pen"], 375, {"pen": favs("pen"), "baby": "壞掉", "novel": [None, 3]})
+    ok(total(page) == "4", "壞掉的資料略過", total(page))
+    page.context.close()
+
+
+def part_ten(site):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import sync_shared_chrome as sync
+    data = json.loads((ROOT / "data/tools.json").read_text(encoding="utf-8"))
+    extra = [f"x{i}" for i in range(1, 11 - len(KEYS))]
+    for i, k in enumerate(extra):
+        data["tools"].append({"slug": k, "url": f"/{k}/", "navLabel": "工具" + k, "footerLabel": "工具" + k, "favKey": k, "favLabel": f"測試工具{i + 1}"})
+    allkeys = KEYS + extra
+    html = sync.sync_page("pen-name/index.html", (ROOT / "pen-name/index.html").read_text(encoding="utf-8"), data, ROOT / "partials", [])
+    add = "".join('%s:{label:%s,dir:"%s",meaningFallback:""},' % (k, json.dumps(data["tools"][-len(extra) + i]["favLabel"], ensure_ascii=False), k) for i, k in enumerate(extra))
+    js = (ROOT / "js/shared.js").read_text(encoding="utf-8")
+    ok(js.count("const FAV_TOOLS = {") == 1, "找得到 FAV_TOOLS")
+    js = js.replace("const FAV_TOOLS = {", "const FAV_TOOLS = {" + add)
+
+    def route(ctx):
+        ctx.route(BASE + "/pen-name/", lambda r: r.fulfill(body=html, content_type="text/html; charset=utf-8"))
+        ctx.route(BASE + "/js/shared.js", lambda r: r.fulfill(body=js, content_type="text/javascript; charset=utf-8"))
+
+    for width in SIZES:
+        page = site.open("/pen-name/", width, {k: favs(k, 12) for k in allkeys}, route=route)
+        where = f"10 個工具 {width}"
+        ok(total(page) == "120", where + " 總數", total(page))
+        check_layout(page, where, width)
+        open_drawer(page)
+        check_drawer(page, where, width, 10)
+        rows = page.evaluate("new Set([...document.querySelectorAll('.fav-switch-btn')].map((b) => b.offsetTop)).size")
+        ok(rows > 1 or width == 768, where + " 切換鈕換行", rows)
+        ok(rect(page, ".fav-drawer-body")["h"] >= 200, where + " 列表還有空間", rect(page, ".fav-drawer-body")["h"])
+        page.click(f'[data-fav-switch="{extra[-1]}"]')
+        ok(len(names(page)) == 12, where + " 切到最後一個工具")
+        shot(page, f"ten-{width}.png")
+        page.context.close()
+
+    # 廣告版位恢復顯示後，捲到按鈕底下時按鈕讓開，離開後回來
+    page = site.open(URL["pen"], 375)
+    page.click("#btn-generate")
+    page.wait_for_selector("#candidate-grid .candidate-card")
+    page.add_style_tag(content=".ad-slot{display:block!important;height:120px}")
+    page.evaluate("(() => { const a = [...document.querySelectorAll('.ad-slot')].find((x) => x.offsetParent); window.scrollTo({ top: a.getBoundingClientRect().top + scrollY - innerHeight + 80, behavior: 'instant' }); })()")
+    page.wait_for_timeout(400)
+    ok(rect(page, "#fav-open")["t"] >= 812, "廣告在按鈕位置時按鈕收起", rect(page, "#fav-open"))
+    page.evaluate("window.scrollTo({ top: 0, behavior: 'instant' })")
+    page.wait_for_timeout(400)
+    ok(rect(page, "#fav-open")["b"] <= 812 - 15, "廣告離開後按鈕回來", rect(page, "#fav-open"))
+    page.context.close()
+
+
+def part_clear(site):
+    clear = "#fav-clear-all"
+    # 出現條件：兩個以上的工具有收藏
+    for name, store, want in [("0 筆", {}, False), ("只有目前工具", {"pen": favs("pen")}, False), ("只有別的工具", {"baby": favs("baby")}, False),
+                              ("兩個別的工具", {"baby": favs("baby"), "pet": favs("pet")}, True), ("全部工具", {k: favs(k) for k in KEYS}, True)]:
+        page = site.open(URL["pen"], 375, store)
+        open_drawer(page)
+        ok(page.locator(clear).is_visible() == want, f"清空全部 {name} 出現條件")
+        if name == "兩個別的工具":
+            ok(names(page) == [], "目前工具是空的也看得到清空全部")
+            page.click('[data-fav-switch="pet"]')
+            page.locator("#favorites-grid [data-fav-id]").first.click()
+            ok(not page.locator(clear).is_visible(), "取消到只剩一個工具有收藏時收起")
+        page.context.close()
+
+    for key in KEYS:
+        for width in (360, 1280):
+            where = f"清空全部 {key} {width}"
+            other = KEYS[0] if key != KEYS[0] else KEYS[1]
+            store = {k: favs(k) for k in KEYS}
+            n = sum(len(v) for v in store.values())
+            page, grid = candidate_page(site, key, width, store)
+            btn = page.locator(grid + " [data-fav-id]").first
+            btn.click()
+            n += 1
+            page.evaluate("localStorage.setItem('ng_other_data', 'keep'); localStorage.setItem('ng_favorites_note', 'keep'); sessionStorage.setItem('keep', '1')")
+            snap = "JSON.stringify(Object.keys(localStorage).sort().map((k) => [k, localStorage[k]]))"
+            rest = "JSON.stringify(Object.keys(localStorage).sort().filter((k) => !%s.includes(k)).map((k) => [k, localStorage[k]]))" % json.dumps(["ng_favorites_" + k for k in KEYS])
+            page2 = page.context.new_page()
+            site.watch(page2, where + " 第二分頁")
+            page2.goto(BASE + URL[other], wait_until="load")
+            site.ready(page2)
+            texts, answer = [], {"accept": False}
+            page.on("dialog", lambda d: (texts.append(d.message), d.accept() if answer["accept"] else d.dismiss()))
+            open_drawer(page)
+            page.click(f'[data-fav-switch="{other}"]')
+            ok(page.locator(clear).inner_text() == f"清空全部收藏（{n}）", where + " 文字與總數", page.locator(clear).inner_text())
+            gap = page.evaluate("document.querySelector('#fav-clear-all').getBoundingClientRect().top - [...document.querySelectorAll('#favorites-grid .candidate-card')].pop().getBoundingClientRect().bottom")
+            ok(gap >= 24, where + " 和最後一張卡保持距離", gap)
+            before, before_rest = page.evaluate(snap), page.evaluate(rest)
+            page.click(clear)
+            ok(texts == [f"確定要清空所有工具的 {n} 筆收藏嗎？這個動作無法復原。"], where + " 確認文字", texts)
+            ok(page.evaluate(snap) == before and total(page) == str(n) and len(names(page)) == len(store[other]) and btn.inner_text() == "已收藏", where + " 按取消什麼都不動")
+            answer["accept"] = True
+            page.click(clear)
+            page2.wait_for_timeout(200)
+            ok(total(page) == "0" and page.evaluate("Object.keys(localStorage).filter((k) => %s.includes(k) && localStorage[k] !== '[]').length" % json.dumps(["ng_favorites_" + k for k in KEYS])) == 0, where + " 全部清掉")
+            ok(page.evaluate(rest) == before_rest and page.evaluate("sessionStorage.keep") == "1", where + " 其他本機資料不受影響")
+            ok(chips(page) == [] and names(page) == [] and page.locator("#favorites-empty-hint").is_visible() and not page.locator("#fav-drawer-cross-note").is_visible(), where + " 回到目前工具的空狀態")
+            ok(not page.locator(clear).is_visible() and page.evaluate("document.activeElement.id") == "fav-drawer-close", where + " 按鈕收起，焦點在關閉鈕")
+            ok(btn.inner_text() == "收藏" and "favorited" not in btn.get_attribute("class"), where + " 候選卡恢復")
+            ok(total(page2) == "0", where + " 其他分頁同步", total(page2))
+            page.context.close()
+
+
+def part_early(site):
+    """字庫（/data/ 底下的檔案）先扣住不給，收藏要照常能用；再放行或讓它失敗。"""
+    for key in KEYS:
+        other = KEYS[0] if key != KEYS[0] else KEYS[1]
+        for fail in (False, True):
+            where = f"{key} 字庫" + ("載入失敗" if fail else "延遲")
+            held = []
+            store = {key: favs(key), other: favs(other)}
+            n = len(store[key]) + len(store[other])
+            path = URL[key]
+            shared = key in ("baby", "novel")
+            if shared:  # 分享的就是已收藏的那一筆，字庫載完後卡片要顯示「已收藏」
+                path += "?shared=" + quote(base64.b64encode(json.dumps(store[key][-1], ensure_ascii=False).encode()).decode(), safe="")
+            page = site.open(path, 375, store, route=lambda ctx: ctx.route(BASE + "/data/**", lambda r: held.append(r)), expect_fail=fail)
+            ok(len(held) > 0, where + " 確實扣住字庫")
+            ok(total(page) == str(n), where + " 載入前數字正確", total(page))
+            open_drawer(page)
+            ok(names(page) == [f["fullName"] for f in reversed(store[key])], where + " 載入前能打開", names(page))
+            if fail:
+                for r in list(held):
+                    r.abort()
+                page.wait_for_timeout(300)
+            card = page.locator("#favorites-grid .candidate-card").first
+            card.get_by_role("button", name="複製", exact=True).click()
+            ok(page.evaluate("navigator.clipboard.readText()") == store[key][-1]["fullName"], where + " 複製")
+            card.get_by_role("button", name="分享", exact=True).click()
+            ok(urlparse(page.evaluate("navigator.clipboard.readText()")).path == URL[key], where + " 分享")
+            page.click(f'[data-fav-switch="{other}"]')
+            ok(len(names(page)) == len(store[other]), where + " 切換")
+            page.locator("#favorites-grid [data-fav-id]").first.click()
+            ok(total(page) == str(n - 1), where + " 取消一筆", total(page))
+            page.once("dialog", lambda d: d.accept())
+            if page.locator("#fav-drawer-clear").is_visible():
+                page.click("#fav-drawer-clear")
+            ok(total(page) == str(len(store[key])), where + " 清空這個工具", total(page))
+            if not fail:
+                for _ in range(20):
+                    while held:
+                        serve(held.pop())
+                    page.wait_for_timeout(100)
+                ok(page.locator("#fav-drawer").is_visible() and total(page) == str(len(store[key])), where + " 載完後抽屜仍開著、數字不變")
+                page.click("#fav-drawer-close")
+                if shared:
+                    b = page.locator("#shared-section [data-fav-id]").first
+                    ok(b.inner_text() == "已收藏", where + " 載完後結果卡是已收藏", b.inner_text())
+                    b.click()
+                else:
+                    page.click("#btn-generate")
+                    b = page.locator("#candidate-grid [data-fav-id]").first
+                    b.click()
+                    ok(b.inner_text() == "已收藏", where + " 載完後結果卡能收藏", b.inner_text())
+                want = len(store[key]) + (-1 if shared else 1)
+                ok(total(page) == str(want), where + " 結果卡和總數同步", total(page))
+                open_drawer(page)
+                ok(len(names(page)) == want, where + " 結果卡和抽屜同步，沒有重複綁定", names(page))
+            else:
+                page.click("#fav-drawer-close")
+                settle(page)
+                ok(not page.locator("#fav-drawer").is_visible(), where + " 能關閉")
+            page.context.close()
+
+
+def part_others(site):
+    js = (ROOT / "js/shared.js").read_text(encoding="utf-8")
+    block = js[js.index("const FAV_TOOLS = {"):js.index("const favState")]
+    ok(re.findall(r"^    (\w+): \{$", block, re.M) == KEYS, "FAV_TOOLS 與 tools.json 的 favKey 一致")
+    ok(re.findall(r'label: "(.+?)"', block) == [LABEL[k] for k in KEYS], "FAV_TOOLS 與 tools.json 的名稱一致")
+    old = [str(p.relative_to(ROOT)) for d in ("css", "js", "partials") for p in (ROOT / d).glob("*") if re.search(r"fav-tab|favTab", p.read_text(encoding="utf-8"))]
+    ok(not old, "沒有殘留舊標籤程式", old)
+    pages = ["/common-name/", "/", "/faq", "/privacy", "/articles/"] + ["/articles/" + p.stem for p in sorted((ROOT / "articles").glob("*.html"))[:60:6] if p.stem != "index"]
+    for path in pages:
+        for width in (375, 1280):
+            page = site.open(path, width, {k: favs(k) for k in KEYS})
+            ok(page.locator("#fav-open, .fav-drawer").count() == 0 and "我的收藏" not in page.locator("body").inner_text().replace("「我的收藏」", ""), f"{path} {width} 沒有收藏按鈕")
+            if page.locator(".back-to-top").count():
+                got = page.evaluate("getComputedStyle(document.querySelector('.back-to-top')).bottom + ' ' + getComputedStyle(document.body).paddingBottom")
+                ok(got == "16px 0px", f"{path} {width} 回到最上方與底部留白維持原樣", got)
+            page.context.close()
+
+
+def shots(site):
+    out = Path(OPT["shots"])
+    out.mkdir(parents=True, exist_ok=True)
+    store = {"pen": favs("pen"), "baby": favs("baby"), "english": favs("english")[:1]}
+    page, _ = candidate_page(site, "pen", 375, store)
+    page.locator("#candidate-grid").evaluate("(e) => window.scrollTo({ top: e.getBoundingClientRect().top + scrollY - 20, behavior: 'instant' })")
+    page.wait_for_timeout(300)
+    shot(page, "m375-1-closed.png")
+    open_drawer(page)
+    shot(page, "m375-2-open.png")
+    page.click('[data-fav-switch="baby"]')
+    shot(page, "m375-3-switched.png")
+    page.context.close()
+    page = site.open(URL["pen"], 375, {k: favs(k) for k in KEYS})
+    scroll_bottom(page)
+    shot(page, "m375-5-page-bottom.png")
+    open_drawer(page)
+    shot(page, "m375-4-five-tools.png")
+    page.evaluate("document.querySelector('.fav-drawer-body').scrollTop = 99999")
+    shot(page, "m375-6-clear-all.png")
+    page.context.close()
+    page, _ = candidate_page(site, "pen", 1280, store)
+    page.wait_for_timeout(300)
+    shot(page, "d1280-1-closed.png")
+    open_drawer(page)
+    shot(page, "d1280-2-open.png")
+    page.evaluate("document.querySelector('.fav-drawer-body').scrollTop = 99999")
+    shot(page, "d1280-3-clear-all.png")
+    page.context.close()
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    part = OPT.get("part")
+    if part and part not in PARTS:
+        print("沒有這個段落：" + part)
+        return 1
+    if not part:
+        # layout 最久，依工具拆開跑
+        runs = [("layout " + k, ["--part=layout", "--tool=" + k]) for k in KEYS] + [(p, ["--part=" + p]) for p in PARTS if p != "layout"]
+        def run(item):
+            out = subprocess.run([sys.executable, "-X", "utf8", __file__] + item[1] + sys.argv[1:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
+            return item[0], out
+
+        bad = []
+        with ThreadPoolExecutor(6) as pool:
+            for p, out in pool.map(run, runs):
+                print(f"## {p}\n{out.stdout.strip()}")
+                if out.returncode:
+                    bad.append(p)
+        print("有段落不符：" + "、".join(bad) if bad else "全部段落通過")
+        return 1 if bad else 0
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        site = Site(browser)
+        globals()["part_" + part](site)
+        if part == "switch" and OPT.get("shots"):
+            shots(site)
+        browser.close()
+    print(f"{part}：檢查 {ok.n} 項，{len(ok.bad)} 項不符")
+    return 1 if ok.bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

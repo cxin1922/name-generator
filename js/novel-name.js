@@ -173,6 +173,10 @@
   function $all(sel) { return Array.from(document.querySelectorAll(sel)); }
 
   async function init() {
+    // 收藏不需要字庫，先啟用：字庫還在載入或載入失敗時，「我的收藏」也能用。
+    NG.initFavoritesDrawer("novel");
+    refreshFavoritesSection();
+
     const [cb, gufeng, modern, campus, mystery, fantasy, japanese, scifi] = await Promise.all([
       fetch("../data/chars-base.json", { cache: "no-store" }).then((r) => r.json()),
       fetch("../data/novel-extra-gufeng.json", { cache: "no-store" }).then((r) => r.json()),
@@ -226,8 +230,6 @@
     bindStepNav();
     bindResultActions();
     bindResetForm();
-    NG.initFavoritesDrawer("novel");
-    refreshFavoritesSection();
 
     let sharedList = null;
     const sharedAll = NG.readSharedAllFromUrl();
@@ -328,7 +330,7 @@
     goToStep(view === "step2" ? 2 : 1);
   }
 
-  // 第二十四輪：抽屜與兩個側邊標籤（寶寶取名／小說取名）由 shared.js 統一渲染，見 NOTES.md 第三十節。
+  // 「我的收藏」按鈕與抽屜由 shared.js 統一渲染，見 NOTES.md 第三十節、第一百零九節。
   function refreshFavoritesSection() {
     NG.refreshFavorites();
   }
