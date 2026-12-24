@@ -401,20 +401,29 @@ if (PART === "privacy") {
   }
   const textOf = (h) => h.split("\n").map((l) => l.replace(/<[^>]+>/g, "").trim()).filter(Boolean);
   const activeOf = (h) => Array.from(h.matchAll(/class="option-btn active"[^>]*>([^<]+)</g)).map((m) => m[1]);
-  const lin = core.translate("林", "澤宇"), li = core.translate("李", "柔安"), yue = core.translate("曾", "樂", { zh: { 1: 1 } }), qiu = core.translate("邱", "澤宇");
+  const lin = core.translate("林", "澤宇"), yue = core.translate("曾", "樂", { zh: { 1: 1 } });
+  const kana = ["片假名", "平假名"];
   const cellText = (x) => x.found.flatMap((f) => [f.c, f.text, f.roman]);
   const le = yue.chars[1];
-  eq([le.zh.value, le.kr.rewrite !== null, li.krHanja.surnameRoman !== null], ["ㄩㄝˋ", true, true], "示範名字的前提");
+  const roman = lin.krHanja.surnameRoman;
+  eq([le.zh.value, le.kr.rewrite !== null, roman !== null, lin.shape.changed.length, lin.shape.missing.length], ["ㄩㄝˋ", true, true, 1, 0], "示範名字的前提");
   eq(shown.map(textOf), [
-    ["照中文發音", lin.jpSound.kata].concat(cellText(lin.jpSound)),
-    ["照日文漢字音", lin.jpHanja.hira].concat(cellText(lin.jpHanja)),
-    ["音譯，照中文發音", li.krSound.text].concat(cellText(li.krSound)),
-    ["漢字音，照韓國漢字讀音", li.krHanja.text].concat(cellText(li.krHanja), "姓氏 " + li.krHanja.surnameRoman.hangul + "：標準拼音 " + li.krHanja.surnameRoman.std + "，常見拼法 " + li.krHanja.surnameRoman.common),
+    ["照中文發音"].concat(kana, lin.jpSound.kata, cellText(lin.jpSound)),
+    ["照日文漢字音"].concat(kana, lin.jpHanja.hira, cellText(lin.jpHanja)),
+    ["日本漢字", lin.shape.text, "字形不同的字：" + lin.shape.changed.map((x) => x.from + "→" + x.to).join("、")],
+    ["音譯，照中文發音", lin.krSound.text].concat(cellText(lin.krSound)),
+    ["漢字音，照韓國漢字讀音", lin.krHanja.text].concat(cellText(lin.krHanja), "姓氏 " + roman.hangul + "：標準拼音 " + roman.std + "，常見拼法 " + roman.common),
+    ["英文拼音", "短橫", "分開", "相連", "漢語拼音", lin.pinyin.text, "威妥瑪拼音", lin.wade.text],
     ["樂", "中文注音"].concat(le.zh.list, "日文音讀", le.jp.list, "韓文漢字音", le.kr.forms.map((x) => x.text), "「樂」原本寫成 " + le.kr.rewrite.from.join(" 或 ") + "，" + le.kr.rewrite.when + "，韓文習慣改寫成 " + le.kr.rewrite.to + "。"),
-    ["照中文發音", yue.jpSound.kata].concat(cellText(yue.jpSound)),
-    ["英文拼音", "短橫", "分開", "相連", "漢語拼音", qiu.pinyin.text, "威妥瑪拼音", qiu.wade.text],
+    ["照中文發音"].concat(kana, yue.jpSound.kata, cellText(yue.jpSound)),
   ], "說明區的示範卡片");
-  eq(shown.map(activeOf), [[], [], [], [], [le.zh.value, le.jp.value, le.kr.used], [], ["短橫"]], "示範卡片選取的按鈕");
+  eq(shown.map(activeOf), [["片假名"], ["平假名"], [], [], [], ["短橫"], [le.zh.value, le.jp.value, le.kr.used], ["片假名"]], "示範卡片選取的按鈕");
+  // 說明文字裡提到的寫法，也要和工具算出的結果一樣
+  const prose = guide.replace(/<[^>]+>/g, "");
+  const given = (x) => x.split(" ")[1];
+  ["「澤宇」就從" + given(lin.jpSound.kata) + "變成" + given(lin.jpHanja.hira), "「" + lin.shape.changed[0].from + "」在日本常寫成「" + lin.shape.changed[0].to + "」",
+    "「林」就從" + lin.krSound.found[0].text + "變成" + lin.krHanja.found[0].text, "韓國常見的拼法 " + roman.common + "。", "「樂」可以念" + le.zh.list.join("，也可以念")]
+    .forEach((w) => ok(prose.includes(w), "說明文字提到的寫法", w));
   ok(!/<button|<h[456]|\sstyle=|\srole=|aria-pressed|data-focus-key/.test(guide), "示範卡片只是圖示，沒有真的按鈕與互動屬性");
   const spec = path.join(ROOT, "docs", "specs", "name-translate-design.md");
   ok(fs.existsSync(spec), "找不到規格");
