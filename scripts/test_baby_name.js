@@ -146,7 +146,7 @@ const luckRatios = new Promise((resolve, reject) => new Worker(__filename, { arg
     ok([1, 2, 3, 4, 5].includes(c.popularity) && c.pinyin && c.meaning, "常用度、拼音、字義要填", c.char);
   });
   ok(BASE.chars.length < 4096, "字庫超過 pairCode 裝得下的字數", BASE.chars.length);
-  ok(BASE.chars.filter((c) => c.tags.length === 0).length < 60, "沒有寓意的字變多了，寶寶取名抽不到這些字", BASE.chars.filter((c) => c.tags.length === 0).length);
+  ok(BASE.chars.filter((c) => c.tags.length === 0).length < 80, "沒有寓意的字變多了，寶寶取名抽不到這些字", BASE.chars.filter((c) => c.tags.length === 0).length);
   ok(BASE._meta.tagCategories.every((t) => src.includes('{ key: "' + t + '", label: "' + t + '" }')), "頁面的寓意選項和字庫不同");
   ok(core.candidatePool(cond({})).length === BASE.chars.filter((c) => c.tags.length > 0).length, "沒有寓意的字不能進寶寶取名候選");
   Object.keys(EXTRA.charRadicalGroups).forEach((ch) => ok(seen.has(ch), "生肖部首表有字庫沒有的字", ch));

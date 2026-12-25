@@ -1,6 +1,6 @@
 /*
   小說取名的抽名字測試：漢字類（古風武俠、現代都市、校園青春、懸疑驚悚）與姓名庫類（西方奇幻、日系輕小說、科幻）（2026-12-25）。
-  用法（從專案根目錄執行，需要 Node.js，約 1 分鐘內跑完）：
+  用法（從專案根目錄執行，需要 Node.js，約 1 分鐘跑完）：
     node scripts/test_novel_name.js          全部通過才會印「全部通過」
     node scripts/test_novel_name.js --show   另外印出每個「性別 × 氣質或性格」連抽 10 次的用字統計
   做法：抽出 js/novel-name.js 的 NOVEL-CORE（不碰網頁）與 js/shared.js 直接執行，寫法同 test_baby_name.js。
@@ -70,8 +70,25 @@ const label = (c) => [c.gender].concat(c.qualities, c.personalities, c.orientati
 const FIT = cond({ qualities: ["q"] });
 const mini = (list) => createNovelCore({ chars: list.map(([char, popularity, fit, gender, pinyin]) => ({ char, popularity, gender: gender || "neutral", pinyin: pinyin || char, qualityTags: fit ? ["q"] : [], personalityTags: [], tags: [], meaning: "" })) }, NG);
 
-// 真的字庫裡，某個條件下應該收進候選的組合（全部列出來逐一比對）
+// 選了精明權謀時應該收進候選的組合：名字 -> 還缺幾項其他選了的條件（兩個字合起來算）
+const SCHEME = "cunning_scheming";
+const AVOID = new Function(src.match(/const SCHEME_AVOID = [\s\S]*?;\n/)[0] + "return SCHEME_AVOID;")();
+const isScheme = (ch) => info(ch).qualityTags.includes(SCHEME);
+const isCommon = (ch) => !isScheme(ch) && info(ch).tags.length > 0 && info(ch).popularity >= 4;
+const missingOf = (nm, c) => c.qualities.concat(c.personalities).filter((t) => t !== SCHEME && !Array.from(nm).some((ch) => info(ch).qualityTags.concat(info(ch).personalityTags).includes(t))).length;
+function schemePairs(c) {
+  const pool = BASE.chars.filter((x) => (c.gender === "unisex" || [c.gender, "neutral"].includes(x.gender)) && !c.excludeChars.includes(x.char)).map((x) => x.char);
+  const all = new Map();
+  const mixed = (a, b) => isScheme(a) && info(a).popularity >= 2 && isCommon(b);
+  const strong = pool.filter(isScheme);
+  const add = (a, b) => { if (!AVOID.has(a + b) && info(a).pinyin !== info(b).pinyin && (mixed(a, b) || mixed(b, a) || (isScheme(a) && isScheme(b) && goodPair(a, b)))) all.set(a + b, missingOf(a + b, c)); };
+  strong.forEach((a) => pool.forEach((b) => { add(a, b); add(b, a); }));
+  return all;
+}
+
+// 真的字庫裡，某個條件下應該收進候選的組合（全部列出來逐一比對）。選了精明權謀時只列其他條件全部涵蓋的。
 function candidates(c) {
+  if (c.qualities.includes(SCHEME)) return { all: new Map(Array.from(schemePairs(c)).filter(([, missing]) => missing === 0)), lowest: 0 };
   const pool = BASE.chars.filter((x) => (c.gender === "unisex" || [c.gender, "neutral"].includes(x.gender)) && !c.excludeChars.includes(x.char)).map((x) => x.char);
   const layers = new Map();
   pool.forEach((a) => pool.forEach((b) => {
@@ -211,6 +228,118 @@ const limitOf = (gender, key) => (key === "" ? [90, 4] : NARROW[gender].includes
   ok(most <= max, "連抽 10 次單一字出現太多次", [label(c), most]);
   if (SHOW) console.log(label(c) + "：" + kinds + " 個不同的字，單一字最多 " + most + " 次");
 }));
+
+// ---------- 精明權謀：一個權謀字配常見字為主，涵蓋越多其他條件的越先出 ----------
+{
+  // 真的字庫：每個名字都要合規則，而且前面沒有更符合、又不重複用字的名字可以抽
+  const others = QUALITIES.map((q) => [[q.id], []]).filter(([[q]]) => q !== SCHEME).concat(PERSONALITIES.map((p) => [[], [p.id]]));
+  const two = [[["noble_elegant"], ["gao_leng"]], [[], ["ba_qi", "du_she"]], [["folk_grassroots", "fierce_bold"], []], [[], ["hao_mai", "du_she", "yin_yu"]]];
+  ["male", "female", "unisex"].forEach((gender) => [[[], []]].concat(others, two).forEach(([qualities, personalities]) => {
+    const c = cond({ gender, qualities: [SCHEME].concat(qualities), personalities });
+    const pairs = schemePairs(c);
+    const seen = new Set();
+    batches(c, null, 6).forEach((b) => {
+      const where = [label(c), names(b)];
+      ok(b.chosen.length === 5 && !b.exhausted && new Set(names(b).join("")).size === 10, "權謀：每批 5 個雙字名，不重複用字", where);
+      const used = new Set();
+      names(b).forEach((nm) => {
+        ok(pairs.has(nm) && !seen.has(nm), "權謀：名字不合規則，或看過的又出現", [where, nm]);
+        const missing = pairs.get(nm);
+        let better = "";
+        if (missing > 0) pairs.forEach((m, x) => { if (m < missing && !seen.has(x) && !used.has(x[0]) && !used.has(x[1])) better = x; });
+        ok(!better, "權謀：還有涵蓋更多條件的名字可以抽", [where, nm, better]);
+        seen.add(nm);
+        Array.from(nm).forEach((ch) => used.add(ch));
+      });
+    });
+  }));
+
+  // 現成的詞與諧音不好的組合：清單裡都是抽得到的組合（字庫改了標籤要跟著刪），鎖定字也不能抽出來
+  AVOID.forEach((nm) => {
+    const [a, b] = Array.from(nm);
+    ok(nm.length === 2 && BASE.chars.some((x) => x.char === a) && BASE.chars.some((x) => x.char === b) && (isScheme(a) || isScheme(b)), "權謀：避開清單裡有抽不到的組合", nm);
+  });
+  ok(AVOID.has("樞棋") && AVOID.has("權謀") && AVOID.size > 100, "權謀：避開清單沒有讀到", AVOID.size);
+  ["樞", "深", "默", "棋"].forEach((ch) => batches(cond({ qualities: [SCHEME] }), lockOf(ch), 40).flatMap(names)
+    .forEach((nm) => ok(!AVOID.has(nm), "權謀：抽到要避開的組合", nm)));
+
+  // 比例：三分之二是混搭，權謀字前後各半。單選、加性格、加另一個氣質、情感取向都一樣。
+  // （兩個權謀字又涵蓋全部條件的組合很少時，同一批用完就只剩混搭，比例會高一些，例如女生加霸氣約四分之三。）
+  [cond({ gender: "male" }), cond({ gender: "female" }), cond({ gender: "male", personalities: ["gao_leng"] }), cond({ gender: "female", personalities: ["jiao_xia"] }), cond({ gender: "female", qualities: ["noble_elegant"], orientation: "baihe" })].forEach((c0) => {
+    const c = Object.assign({}, c0, { qualities: [SCHEME].concat(c0.qualities) });
+    const all = Array.from({ length: 300 }, () => batches(c, null, 2).flatMap(names)).flat();
+    const mixed = all.filter((nm) => !Array.from(nm).every(isScheme));
+    near(mixed.length / all.length, 2 / 3, "權謀：混搭要占三分之二 " + label(c));
+    ok(Math.abs(mixed.filter((nm) => isScheme(nm[0])).length / mixed.length - 0.5) < 0.04, "權謀：混搭時前後位置各半", label(c));
+    if (SHOW) console.log(label(c) + "：混搭 " + (mixed.length / all.length * 100).toFixed(1) + "%");
+  });
+
+  // 自編小字庫：[字, 常用度, 標籤, 有沒有寓意, 拼音]，S 是精明權謀
+  const S = SCHEME;
+  const lib = (list) => createNovelCore({ chars: list.map(([char, popularity, tags, blessed, pinyin]) => ({ char, popularity, gender: "neutral", pinyin: pinyin || char, qualityTags: tags.filter((t) => t !== "p"), personalityTags: tags.filter((t) => t === "p"), tags: blessed ? ["智慧"] : [], meaning: "" })) }, NG);
+  const first = (t, c, locks) => names(t.pickNames(c, locks || noLock, memory()));
+  const only = cond({ qualities: [S] });
+  const rate = (t, c, f, locks) => { let n = 0; for (let i = 0; i < 6000; i++) if (f(first(t, c, locks)[0])) n += 1 / 6000; return n; };
+  // 混搭的組合數多很多，比例仍是 2:1；乙常用度 4，仍照常用度加權
+  const t = lib([["甲", 3, [S]], ["乙", 4, [S]], ["子", 5, [], 1], ["丑", 5, [], 1], ["寅", 5, [], 1], ["卯", 5, [], 1]]);
+  near(rate(t, only, (nm) => /^[甲乙]{2}$/.test(nm)), 1 / 3, "權謀：兩字都是權謀字要占三分之一，不受組合數影響");
+  near(rate(t, only, (nm) => /乙/.test(nm) && /[子丑寅卯]/.test(nm)), 2 / 3 * 4 / 7, "權謀：同一種裡照常用度加權");
+  near(rate(t, only, (nm) => /^[甲乙]{2}$/.test(nm), lockOf("甲")), 1 / 3, "權謀：鎖定權謀字時比例相同");
+  // 不能混搭的字：常用度 1 的權謀字；沒有寓意、常用度 3 以下的常見字。常用度 1、2 的兩個權謀字也不相配
+  const u = lib([["甲", 1, [S]], ["乙", 2, [S]], ["丙", 3, [S]], ["子", 5, [], 1], ["丑", 5, [], 0], ["寅", 3, [], 1]]);
+  const good = /^([乙丙]子|子[乙丙]|[甲乙]丙|丙[甲乙])$/;
+  const m = memory();
+  const order = batches(only, noLock, 5, m, u).flatMap((b) => names(b));
+  ok(order.slice(0, 8).every((nm) => good.test(nm)) && new Set(order.slice(0, 8)).size === 8, "權謀：合規則的組合用完才放寬", order);
+  ok(order.slice(8).every((nm) => /[甲乙丙]/.test(nm) && !good.test(nm)) && new Set(order).size === 25, "權謀：放寬後每個名字仍要有權謀字", order);
+  // 共 24 個雙字名（3 個權謀字互配 6 個、配其他 3 字 18 個），再來是 3 個權謀單字名
+  ok(order.slice(0, 24).every((nm) => nm.length === 2) && order[24].length === 1, "權謀：雙字名用完才輪到單字名", order);
+  const last = u.pickNames(only, noLock, m);
+  ok(names(last).slice(0, 2).every((nm) => nm.length === 1 && /[甲乙丙]/.test(nm)) && last.exhausted && last.chosen.length === 5, "權謀：看完一輪要回報並補滿，單字名也要是權謀字", names(last));
+
+  // 其他條件由兩個字合起來涵蓋：甲缺 p，要配帶 p 的子；乙自己有 p，配誰都算
+  const v = lib([["甲", 3, [S]], ["乙", 3, [S, "p"]], ["子", 4, ["p"], 1], ["丑", 5, [], 1], ["寅", 5, [], 1]]);
+  const withP = cond({ qualities: [S], personalities: ["p"] });
+  for (let i = 0; i < 200; i++) {
+    ok(/乙|甲子|子甲/.test(first(v, withP)[0]), "權謀：先出涵蓋性格的名字", first(v, withP));
+    // 同一批：兩個互不重複的名字最多涵蓋兩個 p；用完為了不重複用字才抽缺 p 的
+    const b = first(v, withP);
+    ok(!/[丑寅]{2}/.test(b.join(" ")), "權謀：不能為了性格放掉權謀字", b);
+  }
+  // 兩個條件：一個字涵蓋一項，合起來兩項的排在只涵蓋一項的前面
+  const w = lib([["甲", 2, [S, "q"]], ["乙", 5, [S]], ["子", 4, ["p"], 1], ["丑", 5, [], 1]]);
+  for (let i = 0; i < 200; i++) ok(/^(甲子|子甲)$/.test(first(w, cond({ qualities: [S, "q"], personalities: ["p"] }))[0]), "權謀：兩個字合起來涵蓋最多的先出");
+
+  // 鎖定：鎖權謀字時另一個字是常見字或權謀字；鎖一般字時另一個字一定是權謀字，也要補上其他條件
+  const c = cond({ gender: "male", qualities: [S], personalities: ["gao_leng"] });
+  const rare = BASE.chars.find((x) => isScheme(x.char) && x.popularity === 1 && x.gender !== "female").char;
+  ["謀", rare, "雲"].forEach((ch) => [null, 0, 1].forEach((pos) => {
+    const all = batches(c, lockOf(ch, pos), 6);
+    const nms = all.flatMap(names);
+    const partners = nms.map((nm) => nm.replace(ch, ""));
+    ok(new Set(nms).size === 30 && all.every((b) => new Set(names(b).map((nm) => nm.replace(ch, ""))).size === 5), "權謀鎖定：每批 5 個，另一個字不重複", [ch, pos, nms]);
+    ok(nms.every((nm) => (pos === null ? nm.includes(ch) : nm[pos] === ch)), "權謀鎖定：鎖定的字不在指定位置", [ch, pos, nms]);
+    ok(partners.every((x) => (isScheme(x) && info(x).popularity >= 2) || (isScheme(ch) && isCommon(x))), "權謀鎖定：另一個字不合規則", [ch, pos, partners]);
+    if (isScheme(ch)) ok(partners.some(isScheme) && partners.some(isCommon), "權謀鎖定：權謀字與常見字都要抽得到", [ch, pos, partners]);
+    const lacking = nms.map((nm) => missingOf(nm, c));
+    ok(lacking.every((x, i) => i === 0 || lacking[i - 1] <= x), "權謀鎖定：涵蓋高冷的要先出完", [ch, pos, nms]);
+  }));
+
+  // 排除字；權謀字全部排除時照一般抽法，仍抽得滿
+  const excludeChars = Array.from(new Set(names(core.pickNames(c, noLock, memory())).join("")));
+  ok(batches(Object.assign({}, c, { excludeChars }), null, 10).every((b) => b.chosen.length === 5 && names(b).every((nm) => !excludeChars.some((ch) => nm.includes(ch)))), "權謀：排除的字不能出現", excludeChars);
+  ok(core.pickNames(cond({ qualities: [S], excludeChars: BASE.chars.filter((x) => isScheme(x.char)).map((x) => x.char) }), noLock, memory()).chosen.length === 5, "權謀字全部排除時仍要抽得滿");
+
+  // 沒選精明權謀時，字庫有沒有這個標籤都不影響結果
+  const plain = createNovelCore({ chars: BASE.chars.map((x) => Object.assign({}, x, { qualityTags: x.qualityTags.filter((q) => q !== S) })) }, NG);
+  const saved = seed;
+  [[[], []]].concat(others, two).forEach(([qualities, personalities], i) => {
+    const c2 = cond({ gender: ["male", "female", "unisex"][i % 3], qualities, personalities });
+    const run = (x) => { seed = 1000 + i; return batches(c2, i % 4 === 3 ? lockOf("謀") : null, 2, null, x).map(names); };
+    same(run(core), run(plain), "沒選精明權謀時結果不能受影響 " + label(c2));
+  });
+  seed = saved;
+}
 
 // ---------- 規則 6：放寬順序，單字名排最後 ----------
 {

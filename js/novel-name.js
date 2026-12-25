@@ -137,6 +137,22 @@
   const MIN_CANDIDATES = 600; // 從最符合條件的一層開始收，收滿這麼多個組合就停
   const MIN_PARTNERS = 30; // 鎖定字時只剩另一個字能變，改成收滿這麼多個字；沿用 600 會把不符合條件的字也收進來
 
+  // 選了「精明權謀」時改用的抽法：這種字多半偏暗，兩個字都用權謀字不像人名，所以多數名字改成「一個權謀字＋一個常見名字用字」。
+  // 常見名字用字＝不帶精明權謀、有寓意、常用度 4 以上。只在使用者選了這個氣質時生效，其他條件的抽法不變。
+  const SCHEME = "cunning_scheming";
+  const SCHEME_SHARE = { mixed: 2, both: 1 }; // 混搭與兩字都是權謀字的比例，先照這個決定要哪一種，再從裡面抽
+  // 選了精明權謀時不出的組合：前一段是現成的詞，後一段是諧音不好（例如「樞棋」像輸棋、「深蘊」像身孕）。
+  const SCHEME_AVOID = new Set((
+    "周瑜 傾家 傾心 圖文 圖書 圖畫 圖謀 圖鑑 圖騰 平衡 平權 均衡 均權 君權 強權 航權 品鑑 巧妙 巧言 奇妙 奇巧 奇景 奇觀 奇偉 奇珍 奇文 奇志 奇策 奇謀 希奇 " +
+    "清奇 微妙 微微 微言 微文 美妙 美觀 幽默 幽靈 幽深 幽微 幽美 幽靜 幽思 幽遠 幽雅 弈棋 心機 心靈 敏銳 明媚 柔媚 明鏡 星圖 景觀 書畫 書策 棋品 棋子 棋藝 " +
+    "樂觀 雅觀 宏觀 達觀 靜觀 觀念 觀音 觀書 樞機 機子 機宜 機巧 機心 機敏 機智 機謀 機靈 靈機 權宜 權家 權略 權衡 權謀 權奇 謀略 謀士 策士 策略 策畫 策書 " +
+    "策文 策立 辯士 強辯 巧辯 沉思 沉靜 沉默 沉心 靜默 默念 默書 默然 默識 默思 深信 深念 深思 深沉 深淵 深藏 深言 深語 深遠 深邃 深文 淵源 潛心 潛藏 珍藏 " +
+    "珍奇 隱藏 隱含 隱士 隱晦 隱語 隱然 隱逸 隱微 蘊含 蘊涵 蘊藏 含蘊 藏書 藏文 藏青 藏語 斂藏 略圖 略微 略語 畫圖 畫家 籌建 籌略 籌策 籌謀 縱容 縱深 縱然 " +
+    "縱觀 縱言 鏡子 鑑識 靈敏 靈巧 智謀 智略 智識 卓識 志略 遠略 遠謀 海圖 玄機 玄妙 妙語 妙品 妙策 凝練 練達 晨練 媚子" + " " +
+    "樞棋 樞奇 樞琦 樞琪 樞祺 樞淇 樞弈 樞盈 樞嘉 樞佳 福樞 蘊樞 韞樞 深蘊 深韞 沉詩 權詩 銓詩 詩靈 詩辯 詩謨 瓏子 碩觀 楓觀 陽微 揚微 茵謀 音謀 茵擇 音擇 " +
+    "安藏 諳藏 海藏 晦藏 惠藏 慧藏 卉藏 藏深 玥馭 淵馭 斂馭 練馭 晴馭 思馭 碩馭 蔚鏡 楠權 冠機 子機 機靖 機騰 御棠 含欣 晦弈 周喆 玄念 識靈"
+  ).split(" "));
+
   // 情感取向（言情/耽美/百合）加分項。見 NOTES.md 的判斷記錄：
   // 耽美／百合在定義上就是男男／女女配對，這是配對類型的結構性事實，不是憑空發明的語意連結；
   // 但單一漢字的字義（如「智」「勇」）跟「言情/耽美/百合」這種關係類型之間沒有可查證的語意關聯，
@@ -192,6 +208,46 @@
       const baseWeight = chars.map((ch, i) => pop[i] * orientationOdds(ch, cond));
       const pinyin = chars.map((ch) => charInfo(ch).pinyin || ch);
 
+      // 選了精明權謀時（候選字裡一個權謀字都沒有就照一般抽法）：每個名字至少一個權謀字，
+      // 其他選了的氣質與性格看兩個字合起來涵蓋幾項，涵蓋越多的層越先出。needs 的每個位元代表一項。
+      const isScheme = chars.map((ch) => (charInfo(ch).qualityTags || []).includes(SCHEME));
+      const scheme = cond.qualities.includes(SCHEME) && isScheme.includes(true);
+      const others = cond.qualities.filter((q) => q !== SCHEME).concat(cond.personalities);
+      const needs = chars.map((ch) => {
+        const own = (charInfo(ch).qualityTags || []).concat(charInfo(ch).personalityTags || []);
+        return others.reduce((bits, t, k) => (own.includes(t) ? bits | (1 << k) : bits), 0);
+      });
+      const isCommon = chars.map((ch, i) => !isScheme[i] && pop[i] >= 4 && (charInfo(ch).tags || []).length > 0);
+
+      // 一次分好全部的層，第 k 層是「還缺 k 項」的組合。strict 時兩字不能同音，而且：
+      // 混搭要權謀字常用度 2 以上配常見字；兩個權謀字至少一個常用度 3 以上；有固定字時，另一個字要是常用度 2 以上的權謀字或常見字。
+      function schemeLayers(strict) {
+        const out = others.map(() => []).concat([[]]);
+        const fits = (i, j) => {
+          if (pinyin[i] === pinyin[j]) return false;
+          if (fixed) {
+            const p = i === fixedAt ? j : i;
+            return isCommon[p] || (isScheme[p] && pop[p] >= 2);
+          }
+          return isScheme[j] ? Math.max(pop[i], pop[j]) >= 3 : pop[i] >= 2 && isCommon[j];
+        };
+        const add = (i, j, missing) => {
+          if (SCHEME_AVOID.has(chars[i] + chars[j])) return;
+          if (!fixed || NG.charsMatchGivenLock(locks, [chars[i], chars[j]])) out[missing].push(i * n + j);
+        };
+        for (let i = 0; i < n; i++) {
+          if (!isScheme[i]) continue;
+          for (let j = 0; j < n; j++) {
+            if (i === j || (fixed && i !== fixedAt && j !== fixedAt) || (strict && !fits(i, j))) continue;
+            const both = needs[i] | needs[j];
+            const missing = others.filter((t, k) => !(both & (1 << k))).length;
+            add(i, j, missing);
+            if (!isScheme[j]) add(j, i, missing); // 兩個都是權謀字時，反過來的順序會在 i、j 對調時收到
+          }
+        }
+        return out;
+      }
+
       const byFit = new Map(); // 符合程度 -> 字的索引（固定字除外）
       chars.forEach((ch, i) => {
         if (i === fixedAt) return;
@@ -206,6 +262,7 @@
       // 有固定字時，只要求另一個字常用度 2 以上、和固定字不同音。
       const layers = { true: [], false: [] };
       function layer(k, strict) {
+        if (scheme && !layers[strict].length) layers[strict] = schemeLayers(strict);
         if (layers[strict][k]) return layers[strict][k];
         const codes = [];
         if (fixed) {
@@ -236,7 +293,7 @@
       // 單字名：雙字名全部用完才輪到。鎖定字時只有那個字本身（固定在末字時沒有）。
       function singles() {
         return chars.map((ch, i) => i * n + i)
-          .filter((code, i) => (fixed ? i === fixedAt && NG.charsMatchGivenLock(locks, [fixed]) : true));
+          .filter((code, i) => (!scheme || isScheme[i]) && (fixed ? i === fixedAt && NG.charsMatchGivenLock(locks, [fixed]) : true));
       }
 
       const charsOf = (code) => Array.from(new Set([Math.floor(code / n), code % n]), (i) => chars[i]);
@@ -261,6 +318,7 @@
       const firstLayers = (depth, strict) => layerScores.slice(0, depth).map((s, k) => layer(k, strict));
 
       // 加權抽一個：權重＝兩字常用度相乘 × 兩字的情感取向倍率，字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
+      // 選了精明權謀時，混搭與兩字都是權謀字各自的總權重先調成 SCHEME_SHARE 的比例；其中一種沒有了就全部由另一種出。
       function draw(codes, distinct) {
         const weight = new Float64Array(n);
         for (let i = 0; i < n; i++) {
@@ -269,10 +327,21 @@
           const uses = (memory.charUses.get(chars[i]) || 0) + batchUses[i];
           weight[i] = baseWeight[i] * Math.pow(0.5, Math.min(uses, 60)); // 上限只是避免小到變成 0
         }
-        const weightOf = (code) => {
+        const rawWeight = (code) => {
           const i = (code / n) | 0;
           return weight[i] * weight[code - i * n];
         };
+        let weightOf = rawWeight;
+        if (scheme) {
+          const kindOf = (code) => (isScheme[(code / n) | 0] && isScheme[code % n] ? "both" : "mixed");
+          const sum = { mixed: 0, both: 0 };
+          codes.forEach((code) => { sum[kindOf(code)] += rawWeight(code); });
+          weightOf = (code) => {
+            const w = rawWeight(code);
+            const kind = kindOf(code);
+            return w && (w / sum[kind]) * SCHEME_SHARE[kind];
+          };
+        }
         let total = 0;
         for (let x = 0; x < codes.length; x++) total += weightOf(codes[x]);
         let left = Math.random() * total;
@@ -302,14 +371,22 @@
 
       // 起始層數：收滿門檻為止（看過的也算在內，所以同樣條件的候選範圍固定）。
       let firstDepth = 0;
-      for (let count = 0; firstDepth < layerScores.length && count < (fixed ? MIN_PARTNERS : MIN_CANDIDATES); firstDepth++) {
+      for (let count = 0; !scheme && firstDepth < layerScores.length && count < (fixed ? MIN_PARTNERS : MIN_CANDIDATES); firstDepth++) {
         const codes = layer(firstDepth, true);
         count += fixed ? new Set(codes.map(partnerOf)).size : codes.length;
       }
 
       // 抽不滿時依序放寬：同一批可以重複用字 → 不限常用度與同音 → 再收下一層 → 單字名。
       // （次數減半只影響機率、不會擋掉任何組合，所以不必另外放寬。）
+      // 選了精明權謀時不收滿門檻，一層一層抽：先用涵蓋最多的，為了不重複用字才往下一層找；全部的層都湊不滿才照同樣的順序放寬。
       function fillWithRelaxing() {
+        if (scheme) {
+          [[true, true], [true, false], [false, false]].forEach(([strict, distinct]) => {
+            for (let k = 0; k <= others.length && chosen.length < BATCH_SIZE; k++) fill(unseen([layer(k, strict)]), distinct);
+          });
+          if (chosen.length < BATCH_SIZE) fill(unseen([singles()]), false);
+          return;
+        }
         for (let depth = firstDepth; depth <= layerScores.length && chosen.length < BATCH_SIZE; depth++) {
           const codes = unseen(firstLayers(depth, true));
           fill(codes, true);
