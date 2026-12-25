@@ -218,6 +218,105 @@ const luckRatios = new Promise((resolve, reject) => new Worker(__filename, { arg
   near(same, 0.2 / 2.2, "同部首的機率要打折");
 }
 
+// ---------- 選 4 種以上寓意：前兩種每個名字都有，第 3 種以後在同一批輪流 ----------
+{
+  const has = (nm, t) => Array.from(nm).some((ch) => info(ch).tags.includes(t));
+  const quota = (nm, p, order) => [order[0], order[1], order[2 + (p % (order.length - 2))]].every((t) => has(nm, t));
+  const check = (c, locks, count, what) => batches(c, locks, count).forEach((b) => {
+    ok(b.chosen.length === 5 && !b.exhausted && names(b).every((nm, p) => quota(nm, p, c.meaningOrder)), what, [c.gender, c.meaningOrder.join(""), names(b)]);
+  });
+  // 4 種的所有組合各抽 3 批，順序隨組合換；5、6、7、9 種各抽幾種順序
+  const combos = (n, from) => (n === 0 ? [[]] : TAGS.slice(from).flatMap((t, i) => combos(n - 1, from + i + 1).map((rest) => [t].concat(rest))));
+  const turnBy = (list, k) => list.slice(k).concat(list.slice(0, k));
+  ["male", "female", "unisex"].forEach((gender) => {
+    combos(4, 0).forEach((four, i) => check(cond({ gender, meaningOrder: turnBy(four, i % 4) }), null, 3, "選 4 種：前兩種加輪到的那種都要有"));
+    [5, 6, 7, 9].forEach((n) => TAGS.forEach((_, k) => check(cond({ gender, meaningOrder: turnBy(TAGS, k).slice(0, n) }), null, 3, "選 5 種以上：前兩種加輪到的那種都要有")));
+  });
+  // 連抽 20 批：第 3、4 種照名額 3:2，不重複；名字最少的組合（女，健康、勇敢、善良只有 176 個）也撐得住前兩種
+  [["female", ["富貴", "美麗", "勇敢", "平安"]], ["male", ["富貴", "美麗", "勇敢", "平安"]], ["female", ["健康", "勇敢", "善良", "富貴"]]].forEach(([gender, meaningOrder]) => {
+    const all = batches(cond({ gender, meaningOrder }), null, 20).flatMap(names);
+    const rate = meaningOrder.map((t) => all.filter((nm) => has(nm, t)).length);
+    ok(new Set(all).size === 100 && rate[0] === 100 && rate[1] === 100 && rate[2] >= 58 && rate[3] >= 38, "連抽 20 批：前兩種全部要有，後面照名額輪流", [gender, meaningOrder, rate]);
+    if (SHOW) console.log(gender + " " + meaningOrder.map((t, i) => t + rate[i]).join("、") + "，用了 " + new Set(all.join("")).size + " 個字");
+  });
+
+  // 替補：帶勇敢、善良的字各只有 1 個，同一批用過後改抽只有前兩種的，不重複用字，也不抽缺前兩種的
+  // 帶前兩種的字只放 7 個：組合不到 150 個，缺前兩種的層也會收進來，才看得出有沒有挑對
+  const list = Array.from("甲乙丙丁戊己庚", (ch) => [ch, 5, ["智慧", "健康"]]).concat([["子", 5, ["勇敢"]], ["丑", 5, ["善良"]]], Array.from("寅卯辰巳", (ch) => [ch, 5, ["智慧"]]));
+  const order = ["智慧", "健康", "勇敢", "善良"];
+  const few = mini(list);
+  const more = mini(list.concat(Array.from("午未申酉", (ch) => [ch, 5, ["善良"]])));
+  for (let i = 0; i < 200; i++) {
+    const a = names(few.pickNames(cond({ meaningOrder: order }), noLock, memory()));
+    ok(a[0].includes("子") && a[1].includes("丑") && a.every((nm) => /[甲乙丙丁戊己庚]/.test(nm)) && new Set(a.join("")).size === 10, "輪到的寓意用完，要改抽只有前兩種的", a);
+    const b = names(more.pickNames(cond({ meaningOrder: order }), noLock, memory()));
+    ok(b[0].includes("子") && b.slice(1).every((nm) => /[丑午未申酉]/.test(nm)) && b.every((nm) => /[甲乙丙丁戊己庚]/.test(nm)) && new Set(b.join("")).size === 10, "輪到的寓意用完，要先改抽其他輪流的寓意", b);
+  }
+
+  // 固定字：它帶到的寓意不用再輪，輪流的是還缺的；前兩種都沒帶到時照舊不輪
+  const pick = (...tags) => BASE.chars.find((x) => x.gender === "neutral" && x.popularity >= 3 && x.tags.length === tags.length && tags.every((t) => x.tags.includes(t))).char;
+  const partnerTags = (order2, ch, useGeneration) => batches(cond(Object.assign({ gender: "female", meaningOrder: order2 }, useGeneration ? { useGenerationChar: true, generationChar: ch } : {})),
+    useGeneration ? null : { surname: null, given: { char: ch, pos: null } }, 3).map((b) => names(b).map((nm) => { ok(nm.includes(ch), "固定字要在每個名字裡", nm); return info(nm.replace(ch, "")).tags; }));
+  [false, true].forEach((useGeneration) => {
+    const full = partnerTags(["智慧", "美麗", "平安", "善良", "快樂"], pick("智慧", "美麗"), useGeneration);
+    ok(full.every((b) => b.every((tags, p) => tags.includes(["平安", "善良", "快樂"][p % 3]))), "固定字帶齊前兩種時，另一個字要輪流第 3 種以後", full);
+    const one = partnerTags(["智慧", "美麗", "平安", "善良"], pick("智慧"), useGeneration);
+    ok(one.every((b) => b.every((tags) => tags.includes("美麗"))) && one[0][0].includes("平安") && one[0][1].includes("善良"), "固定字只帶一種時，另一個字先補前兩種缺的，再輪流", one);
+    const covered = partnerTags(["智慧", "美麗", "平安", "善良"], pick("智慧", "平安"), useGeneration);
+    ok(covered[0].every((tags) => tags.includes("美麗") && tags.includes("善良")), "固定字已帶到的寓意不用再輪", covered[0]);
+  });
+}
+
+// ---------- 同一批的部首和位置要分散 ----------
+{
+  const inGroup = (ch, g) => (EXTRA.charRadicalGroups[ch] || []).includes(g);
+  const lib = { charRadicalGroups: { 甲: ["玉"], 丙: ["玉"], 庚: ["玉"] }, zodiacs: [], monthTagBonus: {} };
+  const t = mini(["甲", "乙", "丙", "丁", "戊", "庚"].map((x) => [x, 5, ["智慧"]]), lib);
+  // 只看第一個名字符合 first 的那些批，統計第二個名字各種寫法的比例。rare 的字先當成出現過 4 次，讓第一個名字集中在想看的字。
+  const secondName = (rare, first, locks) => {
+    const got = []; const m0 = rare.map((ch) => [ch, 4]);
+    for (let i = 0; i < 12000; i++) {
+      const [a, b] = names(t.pickNames(cond({ meaningOrder: ["智慧"] }), locks || noLock, { seen: new Set(), charUses: new Map(m0) }));
+      if (first(a)) got.push(b);
+    }
+    ok(got.length > 1500, "分散測試的樣本太少", got.length);
+    return (f) => got.filter(f).length / got.length;
+  };
+  // 第一個名字是「甲乙」：之後丙、庚放第一字 ×0.3、放第二字 ×0.6，兩個同部首 ×0.2；丁、戊不受影響
+  let share = secondName(["丙", "丁", "戊", "庚"], (a) => a === "甲乙");
+  const total = 4 * 0.3 + 4 * 0.6 + 2 * 0.3 * 0.6 * 0.2 + 2;
+  near(share((b) => /[丙庚][丁戊]/.test(b)), 4 * 0.3 / total, "同一批同部首、同一個位置要 ×0.3");
+  near(share((b) => /[丁戊][丙庚]/.test(b)), 4 * 0.6 / total, "同一批同部首、另一個位置要 ×0.6");
+  // 第一個名字是甲丙（兩個都是玉）：庚放哪個位置都遇到兩次，0.3×0.6
+  share = secondName(["乙", "丁", "戊", "庚"], (a) => /^[甲丙]{2}$/.test(a));
+  near(share((b) => b.includes("庚")), 6 * 0.18 / (6 * 0.18 + 6), "同一批每遇到一個同部首的字就要再乘一次");
+  // 鎖定甲：不拿甲去壓丙、庚，甲自己的位置也照樣前後各半
+  share = secondName([], (a) => /^甲[乙丁戊]$/.test(a), { surname: null, given: { char: "甲", pos: null } });
+  near(share((b) => /[丙庚]/.test(b)), 2 * 0.2 / (2 * 0.2 + 2), "固定字不能拿去壓別的字");
+  near(share((b) => b[0] === "甲"), 0.5, "固定字的位置不受分散影響");
+
+  // 真的字庫：帶玉部的名字、同一個位置 3 個以上玉部的批次都要少，寓意照樣全部涵蓋
+  const three = ["富貴", "美麗", "勇敢"];
+  const draw = (o, runs) => Array.from({ length: runs }, () => batches(cond(o), null, 6)).flat().map(names);
+  [["female", 0.54, 0.12], ["male", 0.32, 0.04]].forEach(([gender, maxNames, maxBatches]) => {
+    const got = draw({ gender, meaningOrder: three }, 60);
+    const jade = got.flat().filter((nm) => Array.from(nm).some((ch) => inGroup(ch, "王玉"))).length / got.flat().length;
+    const piled = got.filter((b) => [0, 1].some((p) => b.filter((nm) => inGroup(nm[p], "王玉")).length >= 3)).length / got.length;
+    ok(jade < maxNames, "帶玉部的名字太多", [gender, jade]);
+    ok(piled < maxBatches, "太多批次有 3 個以上玉部字在同一個位置", [gender, piled]);
+    ok(got.flat().every((nm) => three.every((x) => Array.from(nm).some((ch) => info(ch).tags.includes(x)))), "分散部首時寓意仍要全部涵蓋", gender);
+    if (SHOW) console.log(gender + " 富貴、美麗、勇敢：帶玉部 " + (jade * 100).toFixed(1) + "%、同一位置 3 個以上 " + (piled * 100).toFixed(1) + "%　" + got.slice(0, 2).map((b) => b.join(" ")).join("／"));
+  });
+  // 分散之後，生肖偏好的部首仍要明顯變多
+  ["dragon", "tiger"].forEach((zodiacId) => ["female", "male"].forEach((gender) => [three, ["平安"]].forEach((meaningOrder) => {
+    const favor = EXTRA.zodiacs.find((z) => z.id === zodiacId).favorGroups;
+    const rate = (o) => { const all = Array.from(draw(Object.assign({ gender, meaningOrder }, o), 15).flat().join("")); return all.filter((ch) => favor.some((g) => inGroup(ch, g))).length / all.length; };
+    const [off, on] = [rate({}), rate({ zodiacId })];
+    ok(on > off * 1.15, "分散部首後，生肖偏好的字仍要明顯變多", [zodiacId, gender, meaningOrder, off, on]);
+    if (SHOW) console.log([zodiacId, gender, meaningOrder.join("")].join(" ") + "：偏好部首的字 " + (off * 100).toFixed(1) + "% → " + (on * 100).toFixed(1) + "%");
+  })));
+}
+
 // ---------- 規則 2、3：權重與減半 ----------
 {
   const luck = { charRadicalGroups: { 甲: ["好"], 丙: ["壞"] }, zodiacs: [{ id: "z", favorGroups: ["好"], avoidGroups: ["壞"] }], monthTagBonus: {} };

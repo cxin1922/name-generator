@@ -35,6 +35,9 @@
   const BATCH_SIZE = 5;
   const MIN_CANDIDATES = 150; // 雙字名：從最符合條件的一層開始收，收滿這麼多個組合就停。選 1～3 個寓意時，全部都有的組合至少 176 個，不會混進缺寓意的
   const SAME_RADICAL_ODDS = 0.2; // 雙字名的兩個字、單字名同一批的字，部首群組相同時抽中的機率乘上這個數（仍可能出現，但不會整批都是玉部）
+  // 雙字名：這一批前面的名字用過同部首的字，再抽到的機率要降低，每遇到一個就乘一次。不然選富貴、美麗時，會整批玉部都在同一個位置。
+  const REPEAT_SAME_POSITION_ODDS = 0.3; // 放在同一個位置
+  const REPEAT_OTHER_POSITION_ODDS = 0.6; // 放在另一個位置
   const MIN_PARTNERS = 30; // 有字輩或鎖定字時只剩另一個字能變，改成收滿這麼多個字；沿用 600 會把不符合寓意的字也收進來
 
   function createBabyCore(charsBase, babyExtra, NG) {
@@ -62,6 +65,21 @@
     function pairFit(maskA, maskB, cond) {
       const covered = cond.meaningOrder.reduce((sum, key, idx) => sum + ((maskA | maskB) & (1 << idx) ? NG.priorityWeight(idx + 1) : 0), 0);
       return covered * 3 + (maskA ? 1 : 0) + (maskB ? 1 : 0);
+    }
+
+    // 兩個字裝不下 4 種以上的寓意：前兩種（FIRST_TWO）每個名字都要有，第 3 種以後在同一批裡輪流，這裡回傳輪流的順序（位元）。
+    // 選 3 種以內回傳空的，不用輪流。有固定字時只輪它沒帶到的；前兩種它都沒帶到的話，另一個字光帶前兩種就滿了，也不輪流。
+    const FIRST_TWO = 3;
+    function rotatingMeanings(cond, fixed, fixedMask) {
+      if (cond.meaningOrder.length < 4 || (fixed && !(fixedMask & FIRST_TWO))) return [];
+      return cond.meaningOrder.map((key, idx) => 1 << idx).slice(2).filter((bit) => !(fixedMask & bit));
+    }
+
+    // 要輪流時的符合程度：前兩種都有又帶到任何一種輪流的寓意，全放在最上層，由 draw 挑這次輪到的；再來是只有前兩種的；其餘照 pairFit。
+    function rotatingFit(maskA, maskB, rotation, cond) {
+      const covered = maskA | maskB;
+      if ((covered & FIRST_TWO) !== FIRST_TWO) return pairFit(maskA, maskB, cond);
+      return 100 + (rotation.some((bit) => covered & bit) ? 10 : 0) + (maskA ? 1 : 0) + (maskB ? 1 : 0);
     }
 
     // 寓意排序對機率的影響：看這個字對上的寓意裡排最前面的那個，權重取平方。沒選寓意或都沒對上時是 1。
@@ -187,8 +205,11 @@
       });
       const maskList = Array.from(byMask.keys());
       // 有固定字時，固定字的寓意也算在整個名字裡，另一個字優先補它缺的。
-      const fitWithFixed = (mask) => pairFit(mask, masks[fixedAt], cond);
-      const layerScores = Array.from(new Set(fixed ? maskList.map(fitWithFixed) : maskList.flatMap((a) => maskList.map((b) => pairFit(a, b, cond))))).sort((a, b) => b - a);
+      const fixedMask = fixed ? masks[fixedAt] : 0;
+      const rotation = rotatingMeanings(cond, fixed, fixedMask);
+      const fitOf = (a, b) => (rotation.length > 0 ? rotatingFit(a, b, rotation, cond) : pairFit(a, b, cond));
+      const fitWithFixed = (mask) => fitOf(mask, fixedMask);
+      const layerScores = Array.from(new Set(fixed ? maskList.map(fitWithFixed) : maskList.flatMap((a) => maskList.map((b) => fitOf(a, b))))).sort((a, b) => b - a);
 
       // strict：至少一個字常用度 4 以上、另一個 2 以上，而且兩字讀音（含聲調）不同。
       // 有固定字時，只要求另一個字常用度 2 以上、和固定字不同音。
@@ -205,7 +226,7 @@
           });
         } else {
           maskList.forEach((first) => maskList.forEach((second) => {
-            if (pairFit(first, second, cond) !== layerScores[k]) return;
+            if (fitOf(first, second) !== layerScores[k]) return;
             const seconds = byMask.get(second);
             byMask.get(first).forEach((i) => {
               if (strict && pop[i] < 2) return;
@@ -227,6 +248,7 @@
       const charIndex = new Map(chars.map((ch, i) => [ch, i]));
       const chosen = [];
       const batchUses = new Array(n).fill(0);
+      const spreadOdds = [new Float64Array(n).fill(1), new Float64Array(n).fill(1)]; // 每個字放第一字、第二字的分散倍率，見 spreadRadicals
       let pairWeight = new Float64Array(0); // draw 的暫存，同一批的 5 次共用
 
       // 前 depth 層裡還沒看過、這一批也還沒選的組合。
@@ -244,14 +266,30 @@
         return codes;
       }
 
-      // 加權抽一個：權重＝（兩字常用度相乘）的平方（沒選寓意時 4 次方）× 兩字的生肖月份倍率與寓意排序，同部首再打折，字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
-      function draw(codes, distinct) {
-        const weight = new Float64Array(n);
+      // 選了一個名字之後，降低同部首的字在這一批再出現的機率。固定字每個名字都有，不壓別的字，自己也不受影響。
+      function spreadRadicals(code) {
+        [firstOf(code), secondOf(code)].forEach((used, position) => {
+          if (used === fixedAt) return;
+          for (let i = 0; i < n; i++) {
+            if (i === fixedAt || !(radicals[i] & radicals[used])) continue;
+            spreadOdds[position][i] *= REPEAT_SAME_POSITION_ODDS;
+            spreadOdds[1 - position][i] *= REPEAT_OTHER_POSITION_ODDS;
+          }
+        });
+      }
+
+      // 加權抽一個：權重＝（兩字常用度相乘）的平方（沒選寓意時 4 次方）× 兩字的生肖月份倍率與寓意排序，兩字同部首或和同批前面的名字同部首再打折，字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
+      // need：名字一定要帶到的寓意（位元），0 是不限。
+      function draw(codes, distinct, need) {
+        const weightFirst = new Float64Array(n); // 這個字放第一字的權重
+        const weightSecond = new Float64Array(n); // 放第二字的權重
         for (let i = 0; i < n; i++) {
-          if (i === fixedAt) { weight[i] = 1; continue; }
+          if (i === fixedAt) { weightFirst[i] = weightSecond[i] = 1; continue; }
           if (distinct && batchUses[i] > 0) continue;
           const uses = (memory.charUses.get(chars[i]) || 0) + batchUses[i];
-          weight[i] = baseWeight[i] * Math.pow(0.5, Math.min(uses, 60)); // 上限只是避免小到變成 0
+          const weight = baseWeight[i] * Math.pow(0.5, Math.min(uses, 60)); // 上限只是避免小到變成 0
+          weightFirst[i] = weight * spreadOdds[0][i];
+          weightSecond[i] = weight * spreadOdds[1][i];
         }
         const size = codes.length;
         if (pairWeight.length < size) pairWeight = new Float64Array(size);
@@ -261,7 +299,7 @@
           const code = codes[x];
           const i = firstOf(code);
           const j = secondOf(code);
-          const w = weight[i] * weight[j] * (radicals[i] & radicals[j] ? SAME_RADICAL_ODDS : 1);
+          const w = need && ((masks[i] | masks[j]) & need) !== need ? 0 : weightFirst[i] * weightSecond[j] * (radicals[i] & radicals[j] ? SAME_RADICAL_ODDS : 1);
           weights[x] = w;
           total += w;
         }
@@ -277,9 +315,16 @@
         return last;
       }
 
+      // 這一批第 position 個名字要帶到的寓意，依序試到抽得到為止：輪到的那種 → 其他輪流的（排前面的優先）→ 只要前兩種 → 不限。
+      function needsAt(position) {
+        if (rotation.length === 0) return [0];
+        return [rotation[position % rotation.length]].concat(rotation).map((bit) => FIRST_TWO | bit).concat(FIRST_TWO, 0);
+      }
+
       function fill(codes, distinct) {
         while (chosen.length < BATCH_SIZE) {
-          const at = draw(codes, distinct);
+          let at = -1;
+          needsAt(chosen.length).some((need) => (at = draw(codes, distinct, need)) >= 0);
           if (at < 0) return;
           const code = codes[at];
           codes[at] = codes[codes.length - 1];
@@ -288,6 +333,7 @@
           chosen.push({ chars: [chars[i], chars[secondOf(code)]], code });
           batchUses[i] += 1;
           batchUses[secondOf(code)] += 1;
+          spreadRadicals(code);
         }
       }
 

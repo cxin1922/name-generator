@@ -35,7 +35,8 @@
 
   2026-12：novel-scifi.json 每筆用 kind 分成 person 人名（given，只有名）、code 代號、alien 外星名（name）。
   表單多一個只在科幻出現的「名字類型」；只有人名會加姓（candidateTakesSurname）。
-  抽法改成 SCIFI-CORE（最符合條件的先出完），不再和西方奇幻／日系輕小說共用分數前 30% 的抽法。
+  三個姓名庫分類（西方奇幻／日系輕小說／科幻）都用 POOL-CORE 抽名字：性別是硬性條件，最符合條件的先出完，
+  再由符合較少的補。名字類型與它的比例只有科幻有。原本「分數前 30%」的抽法已移除。
 */
 
 (function () {
@@ -140,8 +141,8 @@
   // 耽美／百合在定義上就是男男／女女配對，這是配對類型的結構性事實，不是憑空發明的語意連結；
   // 但單一漢字的字義（如「智」「勇」）跟「言情/耽美/百合」這種關係類型之間沒有可查證的語意關聯，
   // 勉強做親和度對應表會流於臆測，因此改用「候選的性別跟情感取向的性別傾向」做加分，
-  // 而非對每個字/名字做情感取向語意標註。言情不分性別，一律給同樣的小幅加分（等同不影響排序）。
-  // 西方奇幻／日系輕小說直接把這個分數加進排序；漢字類與科幻改成影響抽中的機率，見 orientationOdds。
+  // 而非對每個字/名字做情感取向語意標註。言情不分性別，一律給同樣的分數（等於沒有影響）。
+  // 這個分數只影響抽中的機率，見 orientationOdds（漢字類）與 POOL-CORE 的 oddsOf（姓名庫類）。
   function orientationScore(orientation, candidateGender) {
     if (orientation === "yanqing") return 1;
     const favored = { danmei: "male", baihe: "female" }[orientation];
@@ -166,7 +167,7 @@
         cond.personalities.filter((p) => (info.personalityTags || []).includes(p)).length;
     }
 
-    // 情感取向只影響抽中的機率（科幻用相同的倍率，見 SCIFI-CORE）：加 2 分的 ×3、加 1 分的不變、不加分的 ×1/3。言情每個字都加 1 分，等於不影響。
+    // 情感取向只影響抽中的機率（姓名庫類用相同的倍率，見 POOL-CORE）：加 2 分的 ×3、加 1 分的不變、不加分的 ×1/3。言情每個字都加 1 分，等於不影響。
     function orientationOdds(ch, cond) {
       return cond.orientation ? Math.pow(3, orientationScore(cond.orientation, charInfo(ch).gender) - 1) : 1;
     }
@@ -336,22 +337,30 @@
   }
   // ===== NOVEL-CORE:END
 
-  // ===== SCIFI-CORE:START（科幻的抽名字邏輯，不碰網頁；scripts/test_novel_name.js 會抽出這一段直接執行）
+  // ===== POOL-CORE:START（姓名庫類的抽名字邏輯：西方奇幻、日系輕小說、科幻。不碰網頁；scripts/test_novel_name.js 會抽出這一段直接執行）
   // 需要和 NOVEL-CORE 一起執行：共用 BATCH_SIZE 與 orientationScore。
-  // names：novel-scifi.json 的 names。cond：state 加上 excludeChars，nameKinds 是選了的類型（person／code／alien），空陣列＝都可以。
+  // names：姓名庫資料檔的 names；style：小說分類代碼。cond：state 加上 excludeChars 與 lockedName（鎖住的整個名字，沒鎖是空字串）；
+  // nameKinds 是選了的名字類型（person／code／alien），空陣列＝都可以。只有科幻的資料有 kind，其他分類的 nameKinds 一定是空陣列。
   const SCIFI_KIND_WEIGHTS = { person: 70, code: 17, alien: 13 }; // 選「都可以」時，同一層裡每個位置先照這個比例決定類型；自己選了類型時，選到的各類機率相同
 
-  // 顯示用的名字，不含姓。
-  function scifiNameOf(entry) {
+  // 顯示用的名字，不含姓。科幻的人名放在 given，其他都放在 name。
+  function poolNameOf(entry) {
     return entry.kind === "person" ? entry.given : entry.name;
   }
 
-  function createScifiCore(names) {
-    // 名字類型、性別、特殊需求的排除字都是硬性條件。選男或女時用該性別加中性，不限性別用全部。
+  // 同一批盡量不重複的部分：西方奇幻是字首字母（É 視為 E），其他是名字裡的漢字。
+  function batchPartsOf(entry, style) {
+    const name = poolNameOf(entry);
+    return style === "fantasy" ? [name.normalize("NFD")[0].toUpperCase()] : name.match(/\p{Script=Han}/gu) || [];
+  }
+
+  function createPoolCore(names, style) {
+    // 名字類型、性別、特殊需求的排除字、鎖住的名字都是硬性條件。選男或女時用該性別加中性，不限性別用全部。
     function candidatePool(cond) {
       return names.filter((e) => (cond.nameKinds.length === 0 || cond.nameKinds.includes(e.kind)) &&
         (cond.gender === "unisex" || e.gender === cond.gender || e.gender === "neutral") &&
-        !cond.excludeChars.some((ch) => scifiNameOf(e).includes(ch)));
+        (!cond.lockedName || poolNameOf(e) === cond.lockedName) &&
+        !cond.excludeChars.some((ch) => poolNameOf(e).includes(ch)));
     }
 
     // 符合數：命中幾個選了的氣質與性格。
@@ -374,22 +383,23 @@
       });
       const sorted = layers.filter(Boolean).reverse();
       const chosen = [];
-      const hanziOf = (e) => scifiNameOf(e).match(/\p{Script=Han}/gu) || [];
+      const partsOf = (e) => batchPartsOf(e, style);
       const oddsOf = (e) => (cond.orientation ? Math.pow(3, orientationScore(cond.orientation, e.gender) - 1) : 1);
 
-      // 先決定類型，再從該類型抽名字。已經沒有名字的類型不參加，機率由其他類型依比例分掉。
+      // 科幻先決定類型，再從該類型抽名字；已經沒有名字的類型不參加，機率由其他類型依比例分掉。
+      // 西方奇幻與日系輕小說沒有類型，等於整層一起抽。
       function fill(candidates, distinct) {
         while (chosen.length < BATCH_SIZE) {
-          const used = new Set(distinct ? chosen.flatMap(hanziOf) : []);
-          const rest = candidates.filter((e) => !chosen.includes(e) && !hanziOf(e).some((ch) => used.has(ch)));
+          const used = new Set(distinct ? chosen.flatMap(partsOf) : []);
+          const rest = candidates.filter((e) => !chosen.includes(e) && !partsOf(e).some((ch) => used.has(ch)));
           if (rest.length === 0) return;
-          const kind = pickOne(Array.from(new Set(rest.map((e) => e.kind))), (k) => (cond.nameKinds.length ? 1 : SCIFI_KIND_WEIGHTS[k]));
+          const kind = pickOne(Array.from(new Set(rest.map((e) => e.kind))), (k) => (cond.nameKinds.length ? 1 : SCIFI_KIND_WEIGHTS[k] || 1));
           chosen.push(pickOne(rest.filter((e) => e.kind === kind), oddsOf));
         }
       }
 
       // 一層一層抽：這一層沒看過的全部用上還不滿一批，才由下一層補。
-      // 不共用漢字與類型比例都只在同一層裡適用，不會為了它們改抽較不符合的名字。
+      // 不共用漢字（或字首字母）與類型比例都只在同一層裡適用，不會為了它們改抽較不符合的名字。
       function fillWithRelaxing() {
         sorted.forEach((layer) => {
           const unseen = layer.filter((e) => !seen.has(keyOf(e)));
@@ -411,10 +421,10 @@
 
     return { candidatePool, fitScore, pickNames };
   }
-  // ===== SCIFI-CORE:END
+  // ===== POOL-CORE:END
 
   let core = null; // createNovelCore 的結果，字庫載入後才有
-  let scifiCore = null; // createScifiCore 的結果，同上
+  const poolCores = {}; // fantasy / japanese / scifi -> createPoolCore 的結果，同上
   const extraByStyle = {}; // gufeng / modern / campus / mystery -> {identities（保留供內容參考，表單/評分已不讀取）, personalities}
   const namePoolByStyle = {}; // fantasy / japanese / scifi -> {identities（同上，保留參考）, names}
 
@@ -465,7 +475,6 @@
       fetch("../data/novel-scifi.json", { cache: "no-store" }).then((r) => r.json()),
     ]);
     core = createNovelCore(cb, NG);
-    scifiCore = createScifiCore(scifi.names);
     extraByStyle.gufeng = gufeng;
     extraByStyle.modern = modern;
     extraByStyle.campus = campus;
@@ -473,6 +482,7 @@
     namePoolByStyle.fantasy = fantasy;
     namePoolByStyle.japanese = japanese;
     namePoolByStyle.scifi = scifi;
+    POOL_STYLES.forEach((style) => { poolCores[style] = createPoolCore(namePoolByStyle[style].names, style); });
 
     bindSingleSelect("gender", (v) => { state.gender = v; });
     bindSingleSelect("style", onStyleChange);
@@ -1047,13 +1057,6 @@
     NG.toast("已清空，重新開始填寫");
   }
 
-  function genderScore(charGender) {
-    if (state.gender === "unisex") return 0;
-    if (charGender === state.gender) return 1;
-    if (charGender === "neutral") return 0;
-    return -1;
-  }
-
   function extractExcludeChars(text) {
     if (!text) return [];
     const matches = text.match(/[一-鿿]/g);
@@ -1108,11 +1111,6 @@
     return units;
   }
 
-  // 音譯姓名庫的條目符不符合鎖定的整個名字。漢字類的鎖定字在 NOVEL-CORE 的 pickNames 處理。
-  function matchesLock(c) {
-    return !isPoolNameLocked() || c.entry.name === locks.given.pool;
-  }
-
   // 西方奇幻／日系輕小說鎖住整個名字：只剩這一筆條目，每批必然只有 1 張卡、每次都「看完一輪」。
   function isPoolNameLocked() {
     return !!locks.given && locks.given.pool !== undefined;
@@ -1125,8 +1123,8 @@
       locks.given = null;
     }
     const excludeChars = extractExcludeChars(state.specialRequest);
-    // 從本次瀏覽還沒看過的名字裡抽 5 個，池子用完才允許重複。漢字類、科幻、西方奇幻與日系輕小說的抽法不同。
-    const pick = HANZI_STYLES.includes(state.style) ? pickHanziNames : state.style === "scifi" ? pickScifiNames : pickPoolNames;
+    // 從本次瀏覽還沒看過的名字裡抽 5 個，池子用完才允許重複。漢字類與姓名庫類的抽法不同。
+    const pick = HANZI_STYLES.includes(state.style) ? pickHanziNames : pickPoolNames;
     const { chosen, exhausted } = pick(excludeChars);
     // 鎖住整個名字時每次都會窮盡，這句提示會每按一次就跳、像出錯，改由鎖定狀態列說明（同寶寶取名單字名）。
     if (exhausted && !fromForm && !isPoolNameLocked()) {
@@ -1192,48 +1190,11 @@
     };
   }
 
-  // 科幻：抽法見 SCIFI-CORE。
-  function pickScifiNames(excludeChars) {
-    const toCandidate = (entry) => ({ kind: "pool", entry, rawText: scifiNameOf(entry) });
-    const r = scifiCore.pickNames(Object.assign({}, state, { excludeChars }), seenNames, (entry) => "pool:" + scifiNameOf(entry));
-    return { chosen: r.chosen.map(toCandidate), exhausted: r.exhausted };
-  }
-
-  // 西方奇幻／日系輕小說：整筆姓名依分數排序，從前段抽。
+  // 姓名庫類（西方奇幻／日系輕小說／科幻）：抽法見 POOL-CORE。
   function pickPoolNames(excludeChars) {
-    let candidates = generateNamePoolCandidates();
-    if (excludeChars.length > 0) {
-      candidates = candidates.filter((c) => !excludeChars.some((ex) => c.rawText.includes(ex)));
-    }
-    candidates.sort((a, b) => b.score - a.score);
-    // 抽樣池取總數的 30%，下限 10、上限 60（見 NOTES.md 第九節第 34 點／第十一節）：
-    // 姓名庫只有 26~28 筆，下限太大會把全部候選都收進洗牌池，分數排序就不起作用；
-    // 純用 30% 會算出 8~9，太接近一批 5 個，重新產生時變化不夠，所以下限抓 10。
-    const topPoolSize = Math.max(10, Math.min(60, Math.ceil(candidates.length * 0.3)));
-    // 鎖定當硬性條件篩一次；抽樣池大小沿用「鎖定前」候選總數算出的值，篩選強度不因鎖定而改變。
-    candidates = candidates.filter(matchesLock);
-    return NG.sampleExcludingSeen(candidates, (c) => c.kind + ":" + c.rawText, seenNames, topPoolSize, 5);
-  }
-
-  function generateNamePoolCandidates() {
-    const data = namePoolByStyle[state.style];
-    return data.names.map((entry) => {
-      let score = genderScore(entry.gender);
-      score += orientationScore(state.orientation, entry.gender);
-      state.qualities.forEach((qId) => {
-        if ((entry.qualityTags || []).includes(qId)) score += 2;
-      });
-      state.personalities.forEach((pId) => {
-        if (entry.personalities.includes(pId)) score += 2;
-      });
-      score += Math.random() * 0.5;
-      return {
-        kind: "pool",
-        entry,
-        rawText: entry.name + (entry.reading || ""),
-        score,
-      };
-    });
+    const cond = Object.assign({}, state, { excludeChars, lockedName: isPoolNameLocked() ? locks.given.pool : "" });
+    const r = poolCores[state.style].pickNames(cond, seenNames, (entry) => "pool:" + poolNameOf(entry));
+    return { chosen: r.chosen.map((entry) => ({ kind: "pool", entry, rawText: poolNameOf(entry) })), exhausted: r.exhausted };
   }
 
   function finalizeCandidate(c, index, surname) {
@@ -1249,11 +1210,12 @@
       const meaningSummary = infos.filter((i) => i.meaning).map((i) => i.char + "：" + i.meaning).join("\n");
       const extra = extraByStyle[state.style];
       const matchedTags = [];
-      state.qualities.forEach((qId) => {
+      // 只標名字裡至少一個字真的帶有的氣質與性格，不是把使用者選的全部照印。
+      state.qualities.filter((qId) => infos.some((i) => (i.qualityTags || []).includes(qId))).forEach((qId) => {
         const label = qualityLabelFor(qId, state.style);
         if (label) matchedTags.push("氣質：" + label);
       });
-      state.personalities.forEach((id) => {
+      state.personalities.filter((id) => infos.some((i) => (i.personalityTags || []).includes(id))).forEach((id) => {
         const label = extra.personalities.find((x) => x.id === id).label;
         matchedTags.push("性格：" + label);
       });
@@ -1281,7 +1243,7 @@
     let fullName;
     let reading = entry.reading || "";
     if (state.style === "scifi") {
-      fullName = (candidateTakesSurname(c) && surname ? surname : "") + scifiNameOf(entry);
+      fullName = (candidateTakesSurname(c) && surname ? surname : "") + poolNameOf(entry);
     } else if (state.style === "fantasy") {
       fullName = entry.name + (surname ? " " + surname : "");
     } else if (state.style === "japanese") {
@@ -1300,7 +1262,8 @@
       const found = extraByStyle.gufeng.personalities.find((x) => x.id === id);
       return found ? found.label : id;
     });
-    state.qualities.forEach((qId) => {
+    // 性格列出這筆名字自己的；氣質只標使用者選了、而且這筆名字真的帶有的。
+    state.qualities.filter((qId) => entry.qualityTags.includes(qId)).forEach((qId) => {
       const label = qualityLabelFor(qId, state.style);
       if (label) personalityLabels.push("氣質：" + label);
     });

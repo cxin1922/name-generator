@@ -435,6 +435,11 @@ def moe_surnames(chars):
     return out
 
 
+# 《重編國語辭典修訂本》不能直接決定的姓：冼沒有「姓」義項，朴有 ㄆㄨˊ、ㄆㄧㄠˊ 兩個。
+# 改依 surnames.tsv「依據」欄寫的教育部其他辭典，讀音寫死在這裡，免得 TSV 打錯沒人發現。
+SURNAMES_OTHER_DICT = {'冼': 'ㄒㄧㄢˇ', '朴': 'ㄆㄧㄠˊ'}
+
+
 def build_surnames(sounds, zh_alt):
     compound = [s for s in build_pen_names.js_list('js/novel-name.js', 'COMPOUND_SURNAMES') if s not in build_pen_names.COMPOUND_SKIP]
     out = dict(build_pen_names.SURNAME_READINGS)
@@ -450,8 +455,9 @@ def build_surnames(sounds, zh_alt):
         if not r['注音']:
             skipped.append(f'{s}（沒有讀音）')
             continue
-        if moe.get(s) != {zhuyin(r['注音'], where)}:
-            fail(f'{where}：{r["注音"]} 和辭典「姓」義項的讀音不符（{moe.get(s)}）')
+        expect = {SURNAMES_OTHER_DICT[s]} if s in SURNAMES_OTHER_DICT else moe.get(s)
+        if expect != {zhuyin(r['注音'], where)}:
+            fail(f'{where}：{r["注音"]} 和辭典「姓」義項的讀音不符（{expect}）')
         if strip_tone(r['注音']) == strip_tone(zh_alt.get(s, [sounds[s]])[0]):
             skipped.append(f'{s}（去聲調後和一般讀音相同）')
             continue
