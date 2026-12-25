@@ -140,8 +140,214 @@
     return COMPOUND_SURNAMES[Math.floor(Math.random() * COMPOUND_SURNAMES.length)];
   }
 
-  let charsBase = null;
-  let charMap = null; // 字 -> 字庫資料物件，載入 chars-base.json 後建一次，供 charInfo() 查表
+  // ===== NOVEL-CORE:START（漢字類的抽字邏輯，不碰網頁；scripts/test_novel_name.js 會抽出這一段直接執行）
+  // 寫法跟 js/baby-name.js 的 BABY-CORE 相同，規則不同的地方是符合程度、常用度門檻與權重。
+  // cond：目前的條件，即 state 加上 excludeChars（特殊需求要避開的字）。memory：{ seen, charUses }，見 runGeneration。
+  const BATCH_SIZE = 5;
+  const MIN_CANDIDATES = 600; // 從最符合條件的一層開始收，收滿這麼多個組合就停
+  const MIN_PARTNERS = 30; // 鎖定字時只剩另一個字能變，改成收滿這麼多個字；沿用 600 會把不符合條件的字也收進來
+
+  // 情感取向（言情/耽美/百合）加分項。見 NOTES.md 的判斷記錄：
+  // 耽美／百合在定義上就是男男／女女配對，這是配對類型的結構性事實，不是憑空發明的語意連結；
+  // 但單一漢字的字義（如「智」「勇」）跟「言情/耽美/百合」這種關係類型之間沒有可查證的語意關聯，
+  // 勉強做親和度對應表會流於臆測，因此改用「候選的性別跟情感取向的性別傾向」做加分，
+  // 而非對每個字/名字做情感取向語意標註。言情不分性別，一律給同樣的小幅加分（等同不影響排序）。
+  // 音譯姓名庫直接把這個分數加進排序；漢字類改成影響抽中的機率，見 orientationOdds。
+  function orientationScore(orientation, candidateGender) {
+    if (orientation === "yanqing") return 1;
+    const favored = { danmei: "male", baihe: "female" }[orientation];
+    if (!favored) return 0;
+    if (candidateGender === favored) return 2;
+    return candidateGender === "neutral" ? 1 : 0;
+  }
+
+  function createNovelCore(charsBase, NG) {
+    const charMap = new Map(charsBase.chars.map((c) => [c.char, c]));
+
+    function charInfo(ch) {
+      return charMap.get(ch) ||
+        { char: ch, pinyin: "", gender: "neutral", tags: [], personalityTags: [], qualityTags: [], meaning: "", popularity: 3 };
+    }
+
+    // 符合程度：這個字命中幾個使用者選的氣質與性格（逐字標註欄位，設計文件 7.2 節），用來分層。
+    // 常用度與情感取向不算在內，另外當抽中的權重用。
+    function fitScore(ch, cond) {
+      const info = charInfo(ch);
+      return cond.qualities.filter((q) => (info.qualityTags || []).includes(q)).length +
+        cond.personalities.filter((p) => (info.personalityTags || []).includes(p)).length;
+    }
+
+    // 情感取向只影響抽中的機率：加 2 分的 ×3、加 1 分的不變、不加分的 ×1/3。言情每個字都加 1 分，等於不影響。
+    function orientationOdds(ch, cond) {
+      return cond.orientation ? Math.pow(3, orientationScore(cond.orientation, charInfo(ch).gender) - 1) : 1;
+    }
+
+    // 選男或女時只用該性別加中性的字，不限性別用全部；特殊需求要避開的字一律不進候選。
+    function candidatePool(cond) {
+      return charsBase.chars.filter((c) => !cond.excludeChars.includes(c.char) &&
+        (cond.gender === "unisex" || c.gender === cond.gender || c.gender === "neutral"));
+    }
+
+    // 抽一批名字，回傳 { chosen: [{ chars }], exhausted }，並把結果記進 memory。
+    // 依符合程度分層收候選，再依常用度加權抽。一個組合用 i * n + j 這個整數代表（i、j 是 chars 的索引），
+    // 不為每個組合建物件，也不排序；沒選氣質與性格時全部組合超過一百萬個，這樣才不會拖慢手機。
+    // i 等於 j 代表單字名。
+    function pickNames(cond, locks, memory) {
+      // 固定字：使用者鎖住的字。每個名字都有它，不受常用度、同批不重複、次數減半限制。
+      const fixed = (locks.given && locks.given.char) || "";
+      const chars = candidatePool(cond).map((c) => c.char).filter((ch) => ch !== fixed);
+      const fixedAt = fixed ? chars.push(fixed) - 1 : -1;
+      const n = chars.length;
+      const pop = chars.map((ch) => charInfo(ch).popularity);
+      const baseWeight = chars.map((ch, i) => pop[i] * orientationOdds(ch, cond));
+      const pinyin = chars.map((ch) => charInfo(ch).pinyin || ch);
+
+      const byFit = new Map(); // 符合程度 -> 字的索引（固定字除外）
+      chars.forEach((ch, i) => {
+        if (i === fixedAt) return;
+        const fit = fitScore(ch, cond);
+        if (!byFit.has(fit)) byFit.set(fit, []);
+        byFit.get(fit).push(i);
+      });
+      const fits = Array.from(byFit.keys());
+      const layerScores = Array.from(new Set(fixed ? fits : fits.flatMap((a) => fits.map((b) => a + b)))).sort((a, b) => b - a);
+
+      // strict：至少一個字常用度 3 以上，而且兩字讀音（含聲調）不同。
+      // 有固定字時，只要求另一個字常用度 2 以上、和固定字不同音。
+      const layers = { true: [], false: [] };
+      function layer(k, strict) {
+        if (layers[strict][k]) return layers[strict][k];
+        const codes = [];
+        if (fixed) {
+          byFit.get(layerScores[k]).forEach((i) => {
+            if (strict && (pop[i] < 2 || pinyin[i] === pinyin[fixedAt])) return;
+            // 只鎖字時前後兩種位置都收；鎖了位置就只留符合的（第四十四節，規則見 shared.js）。
+            if (NG.charsMatchGivenLock(locks, [fixed, chars[i]])) codes.push(fixedAt * n + i);
+            if (NG.charsMatchGivenLock(locks, [chars[i], fixed])) codes.push(i * n + fixedAt);
+          });
+        } else {
+          fits.forEach((fit) => {
+            const seconds = byFit.get(layerScores[k] - fit);
+            if (!seconds) return;
+            byFit.get(fit).forEach((i) => {
+              const least = strict && pop[i] < 3 ? 3 : 0;
+              for (let s = 0; s < seconds.length; s++) {
+                const j = seconds[s];
+                if (pop[j] < least || i === j || (strict && pinyin[i] === pinyin[j])) continue;
+                codes.push(i * n + j);
+              }
+            });
+          });
+        }
+        layers[strict][k] = codes;
+        return codes;
+      }
+
+      // 單字名：雙字名全部用完才輪到。鎖定字時只有那個字本身（固定在末字時沒有）。
+      function singles() {
+        return chars.map((ch, i) => i * n + i)
+          .filter((code, i) => (fixed ? i === fixedAt && NG.charsMatchGivenLock(locks, [fixed]) : true));
+      }
+
+      const charsOf = (code) => Array.from(new Set([Math.floor(code / n), code % n]), (i) => chars[i]);
+      const partnerOf = (code) => (code % n === fixedAt ? Math.floor(code / n) : code % n); // 固定字以外的那個字
+      const charIndex = new Map(chars.map((ch, i) => [ch, i]));
+      const chosen = [];
+      const batchUses = new Array(n).fill(0);
+
+      // 這幾組候選裡還沒看過、這一批也還沒選的組合。
+      function unseen(lists) {
+        const seenCodes = new Set(chosen.map((c) => c.code));
+        memory.seen.forEach((name) => {
+          const [a, b = a] = Array.from(name);
+          if (charIndex.has(a) && charIndex.has(b)) seenCodes.add(charIndex.get(a) * n + charIndex.get(b));
+        });
+        const codes = [];
+        lists.forEach((list) => {
+          for (let x = 0; x < list.length; x++) if (!seenCodes.has(list[x])) codes.push(list[x]);
+        });
+        return codes;
+      }
+      const firstLayers = (depth, strict) => layerScores.slice(0, depth).map((s, k) => layer(k, strict));
+
+      // 加權抽一個：權重＝兩字常用度相乘 × 兩字的情感取向倍率，字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
+      function draw(codes, distinct) {
+        const weight = new Float64Array(n);
+        for (let i = 0; i < n; i++) {
+          if (i === fixedAt) { weight[i] = 1; continue; }
+          if (distinct && batchUses[i] > 0) continue;
+          const uses = (memory.charUses.get(chars[i]) || 0) + batchUses[i];
+          weight[i] = baseWeight[i] * Math.pow(0.5, Math.min(uses, 60)); // 上限只是避免小到變成 0
+        }
+        const weightOf = (code) => {
+          const i = (code / n) | 0;
+          return weight[i] * weight[code - i * n];
+        };
+        let total = 0;
+        for (let x = 0; x < codes.length; x++) total += weightOf(codes[x]);
+        let left = Math.random() * total;
+        let last = -1;
+        for (let x = 0; x < codes.length; x++) {
+          const w = weightOf(codes[x]);
+          if (w === 0) continue;
+          last = x;
+          left -= w;
+          if (left < 0) break;
+        }
+        return last;
+      }
+
+      function fill(codes, distinct) {
+        while (chosen.length < BATCH_SIZE) {
+          const at = draw(codes, distinct);
+          if (at < 0) return;
+          const code = codes[at];
+          codes[at] = codes[codes.length - 1];
+          codes.pop();
+          const picked = charsOf(code);
+          chosen.push({ chars: picked, code });
+          picked.forEach((ch) => { batchUses[charIndex.get(ch)] += 1; });
+        }
+      }
+
+      // 起始層數：收滿門檻為止（看過的也算在內，所以同樣條件的候選範圍固定）。
+      let firstDepth = 0;
+      for (let count = 0; firstDepth < layerScores.length && count < (fixed ? MIN_PARTNERS : MIN_CANDIDATES); firstDepth++) {
+        const codes = layer(firstDepth, true);
+        count += fixed ? new Set(codes.map(partnerOf)).size : codes.length;
+      }
+
+      // 抽不滿時依序放寬：同一批可以重複用字 → 不限常用度與同音 → 再收下一層 → 單字名。
+      // （次數減半只影響機率、不會擋掉任何組合，所以不必另外放寬。）
+      function fillWithRelaxing() {
+        for (let depth = firstDepth; depth <= layerScores.length && chosen.length < BATCH_SIZE; depth++) {
+          const codes = unseen(firstLayers(depth, true));
+          fill(codes, true);
+          fill(codes, false);
+          if (chosen.length < BATCH_SIZE) fill(unseen(firstLayers(depth, false)), false);
+        }
+        if (chosen.length < BATCH_SIZE) fill(unseen([singles()]), false);
+      }
+
+      fillWithRelaxing();
+      const exhausted = chosen.length < BATCH_SIZE;
+      if (exhausted) {
+        // 沒看過的全部用完：跟 NG.sampleExcludingSeen 一樣，清掉已看過紀錄重新起算一輪，不足的從看過的補。
+        memory.seen.clear();
+        fillWithRelaxing();
+      }
+      chosen.forEach((c) => {
+        memory.seen.add(c.chars.join(""));
+        c.chars.forEach((ch) => memory.charUses.set(ch, (memory.charUses.get(ch) || 0) + 1));
+      });
+      return { chosen: chosen.map((c) => ({ chars: c.chars })), exhausted };
+    }
+
+    return { charInfo, fitScore, orientationOdds, candidatePool, pickNames };
+  }
+  // ===== NOVEL-CORE:END
+
+  let core = null; // createNovelCore 的結果，字庫載入後才有
   const extraByStyle = {}; // gufeng / modern / campus / mystery -> {identities（保留供內容參考，表單/評分已不讀取）, personalities}
   const namePoolByStyle = {}; // fantasy / japanese / scifi -> {identities（同上，保留參考）, names}
 
@@ -161,6 +367,8 @@
   // 第十九輪（NOTES.md 第二十五節）：鎖定單字＋排除已看過，做法跟 baby-name.js 一致，只存在記憶體。
   const locks = { surname: null, given: null };
   const seenNames = new Set();
+  // 每個字在這輪瀏覽出現過幾次（字 -> 次數，只有漢字類會記），出現越多次越不容易再抽中，讓連按「再產生一次」時用字有變化。
+  const charUses = new Map();
   // 第三十五節：完整姓名（姓氏|名字）層級的已看過紀錄，給「名字固定、只換姓氏」情境抽姓氏時比對（同 baby-name.js）。
   const seenFullNames = new Set();
   let lastLockMeta = [];
@@ -187,8 +395,7 @@
       fetch("../data/novel-japanese.json", { cache: "no-store" }).then((r) => r.json()),
       fetch("../data/novel-scifi.json", { cache: "no-store" }).then((r) => r.json()),
     ]);
-    charsBase = cb;
-    charMap = new Map(charsBase.chars.map((c) => [c.char, c]));
+    core = createNovelCore(cb, NG);
     extraByStyle.gufeng = gufeng;
     extraByStyle.modern = modern;
     extraByStyle.campus = campus;
@@ -718,6 +925,7 @@
     locks.given = null;
     seenNames.clear();
     seenFullNames.clear();
+    charUses.clear();
     $("#candidate-grid").innerHTML = "";
     $("#lock-status").hidden = true;
 
@@ -729,37 +937,11 @@
     NG.toast("已清空，重新開始填寫");
   }
 
-  function charInfo(ch) {
-    return charMap.get(ch) ||
-      { char: ch, pinyin: "", gender: "neutral", tags: [], personalityTags: [], qualityTags: [], meaning: "", popularity: 3 };
-  }
-
   function genderScore(charGender) {
     if (state.gender === "unisex") return 0;
     if (charGender === state.gender) return 1;
     if (charGender === "neutral") return 0;
     return -1;
-  }
-
-  // 情感取向（言情/耽美/百合）加分項。見 NOTES.md 的判斷記錄：
-  // 耽美／百合在定義上就是男男／女女配對，這是配對類型的結構性事實，不是憑空發明的語意連結；
-  // 但單一漢字的字義（如「智」「勇」）跟「言情/耽美/百合」這種關係類型之間沒有可查證的語意關聯，
-  // 勉強做親和度對應表會流於臆測，因此改用「候選的性別跟情感取向的性別傾向」做加分，
-  // 而非對每個字/名字做情感取向語意標註。言情不分性別，一律給同樣的小幅加分（等同不影響排序）。
-  function orientationScore(candidateGender) {
-    if (!state.orientation) return 0;
-    if (state.orientation === "yanqing") return 1;
-    if (state.orientation === "danmei") {
-      if (candidateGender === "male") return 2;
-      if (candidateGender === "neutral") return 1;
-      return 0;
-    }
-    if (state.orientation === "baihe") {
-      if (candidateGender === "female") return 2;
-      if (candidateGender === "neutral") return 1;
-      return 0;
-    }
-    return 0;
   }
 
   function extractExcludeChars(text) {
@@ -816,12 +998,9 @@
     return units;
   }
 
+  // 音譯姓名庫的條目符不符合鎖定的整個名字。漢字類的鎖定字在 NOVEL-CORE 的 pickNames 處理。
   function matchesLock(c) {
-    if (!locks.given) return true;
-    if (locks.given.pool !== undefined) return c.kind === "pool" && c.entry.name === locks.given.pool;
-    if (c.kind !== "hanzi") return true;
-    // 第四十四節：預設只鎖字（任何位置有這個字就算），使用者另外按「也固定在首字／末字」才比對位置。
-    return NG.charsMatchGivenLock(locks, c.chars);
+    return !isPoolNameLocked() || c.entry.name === locks.given.pool;
   }
 
   // 西方奇幻／日系輕小說鎖住整個名字：只剩這一筆條目，每批必然只有 1 張卡、每次都「看完一輪」。
@@ -835,36 +1014,11 @@
       locks.surname = null;
       locks.given = null;
     }
-    let candidates;
-    if (HANZI_STYLES.includes(state.style)) {
-      candidates = generateHanziCandidates();
-    } else {
-      candidates = generateNamePoolCandidates();
-    }
-
     const excludeChars = extractExcludeChars(state.specialRequest);
-    if (excludeChars.length > 0) {
-      candidates = candidates.filter((c) => !excludeChars.some((ex) => c.rawText.includes(ex)));
-    }
-
-    candidates.sort((a, b) => b.score - a.score);
-    // 抽樣池大小動態跟著候選總數調整（修正既有 bug，見 NOTES.md 第九節第 34 點／第十一節）：
-    // 舊寫法固定下限 30、上限 60，對西方奇幻/日系/科幻這類只有 26~28 筆的音譯姓名庫來說，
-    // 下限 30 已經大於資料庫總筆數，slice(0, 30) 等於把全部候選都收進洗牌池，score 排序完全不起作用。
-    // 改成「取總數的 30%，下限 10、上限 60」：
-    // - 上限 60 跟舊邏輯一致，大候選池（漢字類組合，上萬筆）維持原本的篩選強度，不受這次調整影響。
-    // - 下限 10 是刻意抓的，不是跟舊下限 30 一樣的數字巧合延用：純用 30% 比例，26~28 筆的音譯姓名庫
-    //   會算出 8~9，太接近「再產生一次」要抽 5 個的下限，洗牌池跟輸出數量太接近會讓隨機性不夠；
-    //   抓 10 筆讓洗牌池明顯大於 5（保留重新產生時的變化），又明顯小於 26~28 筆全池（分數排序才有篩選力）。
-    // - 候選數量被「特殊需求」排除邏輯削減到比下限還少時，slice 會自然回傳剩下全部，不影響候選數量保證。
-    const topPoolSize = Math.max(10, Math.min(60, Math.ceil(candidates.length * 0.3)));
-    // 鎖定的字先當硬性條件篩一次；抽樣池大小沿用上一行以「鎖定前」候選總數算出的值，篩選強度不因鎖定而改變。
-    candidates = candidates.filter(matchesLock);
-    // 第十九輪起改成「只從本次瀏覽還沒看過的名字裡抽」，池子用完才允許重複（NG.sampleExcludingSeen）。
-    // 比對 key 沿用原本 dedupe 的 kind:rawText（不含姓氏）。
-    const { chosen, exhausted } = NG.sampleExcludingSeen(
-      candidates, (c) => c.kind + ":" + c.rawText, seenNames, topPoolSize, 5
-    );
+    // 從本次瀏覽還沒看過的名字裡抽 5 個，池子用完才允許重複。漢字類與音譯姓名庫的抽法不同。
+    const { chosen, exhausted } = HANZI_STYLES.includes(state.style)
+      ? pickHanziNames(excludeChars)
+      : pickPoolNames(excludeChars);
     // 鎖住整個名字時每次都會窮盡，這句提示會每按一次就跳、像出錯，改由鎖定狀態列說明（同寶寶取名單字名）。
     if (exhausted && !fromForm && !isPoolNameLocked()) {
       NG.toast("符合目前條件的名字都看過一輪了，接下來可能會出現看過的名字");
@@ -920,50 +1074,36 @@
     $("#lock-status-text").textContent = msg;
   }
 
-  // 氣質/性格評分改為直接比對逐字標註欄位（設計文件 7.2 節定案，第五輪改版拿掉「身分→氣質」
-  // 間接換算，見檔案開頭註解與 NOTES.md）：
-  // - 角色氣質：使用者選的氣質代碼（state.qualities，可複選），候選字如果標有同樣的氣質
-  //   （qualityTags）就加分，複選代表可能同時命中好幾個氣質標籤、各自加分。
-  // - 性格：使用者選的性格標籤，候選字如果標有同樣的標籤（personalityTags）就加分。
-  function generateHanziCandidates() {
-    const pool = charsBase.chars;
-    const combos = [];
-    pool.forEach((c) => combos.push([c.char]));
-    pool.forEach((c1) => {
-      pool.forEach((c2) => {
-        if (c1.char !== c2.char) combos.push([c1.char, c2.char]);
-      });
-    });
+  // 漢字類（古風武俠／現代都市／校園青春／懸疑驚悚）：抽法見 NOVEL-CORE。
+  function pickHanziNames(excludeChars) {
+    const r = core.pickNames(Object.assign({}, state, { excludeChars }), locks, { seen: seenNames, charUses });
+    return {
+      chosen: r.chosen.map((c) => ({ kind: "hanzi", chars: c.chars, rawText: c.chars.join("") })),
+      exhausted: r.exhausted,
+    };
+  }
 
-    return combos.map((chars) => {
-      let score = 0;
-      chars.forEach((ch) => {
-        const info = charInfo(ch);
-        score += genderScore(info.gender);
-        score += orientationScore(info.gender);
-        state.qualities.forEach((qId) => {
-          if ((info.qualityTags || []).includes(qId)) score += 2;
-        });
-        state.personalities.forEach((pId) => {
-          if ((info.personalityTags || []).includes(pId)) score += 2;
-        });
-        score += info.popularity * 0.1;
-      });
-      score += Math.random() * 0.5;
-      return {
-        kind: "hanzi",
-        chars,
-        rawText: chars.join(""),
-        score,
-      };
-    });
+  // 音譯姓名庫（西方奇幻／日系輕小說／科幻）：整筆姓名依分數排序，從前段抽。
+  function pickPoolNames(excludeChars) {
+    let candidates = generateNamePoolCandidates();
+    if (excludeChars.length > 0) {
+      candidates = candidates.filter((c) => !excludeChars.some((ex) => c.rawText.includes(ex)));
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    // 抽樣池取總數的 30%，下限 10、上限 60（見 NOTES.md 第九節第 34 點／第十一節）：
+    // 姓名庫只有 26~28 筆，下限太大會把全部候選都收進洗牌池，分數排序就不起作用；
+    // 純用 30% 會算出 8~9，太接近一批 5 個，重新產生時變化不夠，所以下限抓 10。
+    const topPoolSize = Math.max(10, Math.min(60, Math.ceil(candidates.length * 0.3)));
+    // 鎖定當硬性條件篩一次；抽樣池大小沿用「鎖定前」候選總數算出的值，篩選強度不因鎖定而改變。
+    candidates = candidates.filter(matchesLock);
+    return NG.sampleExcludingSeen(candidates, (c) => c.kind + ":" + c.rawText, seenNames, topPoolSize, 5);
   }
 
   function generateNamePoolCandidates() {
     const data = namePoolByStyle[state.style];
     return data.names.map((entry) => {
       let score = genderScore(entry.gender);
-      score += orientationScore(entry.gender);
+      score += orientationScore(state.orientation, entry.gender);
       state.qualities.forEach((qId) => {
         if ((entry.qualityTags || []).includes(qId)) score += 2;
       });
@@ -987,7 +1127,7 @@
   function finalizeCandidate(c, index, surname) {
     const styleLabel = STYLE_LABELS[state.style];
     if (c.kind === "hanzi") {
-      const infos = c.chars.map((ch) => charInfo(ch));
+      const infos = c.chars.map((ch) => core.charInfo(ch));
       const givenName = c.chars.join("");
       const fullName = (surname || "") + givenName;
       // 拼音／威妥瑪拼音含姓氏（2026-11 新增，見 NOTES.md 第二十四節）：只對漢字類分類

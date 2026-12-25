@@ -30,9 +30,249 @@
     堅毅: ["堅毅", "堅強", "毅力", "不屈", "堅韌", "堅定", "不放棄", "百折不撓", "意志堅定", "咬牙撐過去", "越挫越勇", "有韌性", "鬥志"],
   };
 
-  let charsBase = null;
-  let charMap = null; // 字 -> 字庫資料物件，載入 chars-base.json 後建一次，供 charInfo() 查表
+  // ===== BABY-CORE:START（抽字邏輯，不碰網頁；scripts/test_baby_name.js 會抽出這一段直接執行）
+  // cond：目前的條件，即 state 加上 meaningOrder（寓意排序）。memory：{ seen, charUses }，見 runGeneration。
+  const BATCH_SIZE = 5;
+  const MIN_CANDIDATES = 600; // 雙字名：從最符合條件的一層開始收，收滿這麼多個組合就停
+  const MIN_PARTNERS = 30; // 有字輩或鎖定字時只剩另一個字能變，改成收滿這麼多個字；沿用 600 會把不符合寓意的字也收進來
+
+  function createBabyCore(charsBase, babyExtra, NG) {
+    const charMap = new Map(charsBase.chars.map((c) => [c.char, c]));
+
+    function charInfo(ch) {
+      const found = charMap.get(ch);
+      if (found) return found;
+      // 使用者輸入的字輩字若不在字庫裡，視為中性分數（不加分不扣分），仍參與組合（10.1）。
+      return { char: ch, pinyin: "", gender: "neutral", tags: [], meaning: "", popularity: 3 };
+    }
+
+    // 符合程度：只看寓意權重，用來分層。常用度、生肖、月份都不算在內，另外當抽中的權重用。
+    function fitScore(ch, cond) {
+      const tags = charInfo(ch).tags;
+      return cond.meaningOrder.reduce((sum, key, idx) => sum + (tags.includes(key) ? NG.priorityWeight(idx + 1) : 0), 0);
+    }
+
+    // 生肖與月份只影響抽中的機率：生肖偏好的部首 ×3、避開的部首 ×1/3、月份意象相符 ×1.5。扣分的字變少，但仍抽得到。
+    function luckOdds(ch, cond) {
+      let odds = 1;
+      if (cond.zodiacId) {
+        const zodiac = babyExtra.zodiacs.find((z) => z.id === cond.zodiacId);
+        const groups = babyExtra.charRadicalGroups[ch] || [];
+        if (zodiac.favorGroups.some((g) => groups.includes(g))) odds *= 3;
+        if (zodiac.avoidGroups.some((g) => groups.includes(g))) odds /= 3;
+      }
+      if (cond.birthMonth) {
+        const bonus = babyExtra.monthTagBonus[cond.birthMonth];
+        if (bonus && charInfo(ch).tags.some((t) => bonus.tags.includes(t))) odds *= 1.5;
+      }
+      return odds;
+    }
+
+    // 寓意分類（tags）留空的字不進寶寶取名候選池：第七輪字庫擴充時為小說取名灰色調角色補的那批字
+    // （暗、詭、冥、謀、府…，見 NOTES.md 第十二節／第三十二節），刻意不標任何祝福寓意，不適合新生兒命名。
+    // 小說取名（novel-name.js）有自己的候選邏輯，不受影響。
+    function candidatePool(cond) {
+      return charsBase.chars.filter((c) => c.tags.length > 0 &&
+        (cond.gender === "unisex" || c.gender === cond.gender || c.gender === "neutral"));
+    }
+
+    // 抽一批名字，回傳 { chosen: [{ chars }], exhausted }，並把結果記進 memory。
+    function pickNames(cond, locks, memory) {
+      const result = cond.nameLength === 1 ? pickSingle(cond, locks, memory) : pickDouble(cond, locks, memory);
+      result.chosen.forEach((c) => c.chars.forEach((ch) => memory.charUses.set(ch, (memory.charUses.get(ch) || 0) + 1)));
+      return result;
+    }
+
+    // 單字名：一個名字就是一個字，「排除已看過」已經讓每批都換字，所以不用次數減半。
+    // 照分數（寓意、常用度與少許隨機）排序，從前 60 個沒看過的字裡抽，生肖與月份影響抽中的機率。
+    // 有選寓意時先用完符合的字，不足才往下補；沒選寓意時依常用度優先＋隨機（10.2）。
+    function pickSingle(cond, locks, memory) {
+      const items = candidatePool(cond)
+        .filter((c) => NG.charsMatchGivenLock(locks, [c.char])) // 第四十四節：鎖定規則見 shared.js
+        .map((c) => {
+          const fit = fitScore(c.char, cond);
+          return {
+            chars: [c.char],
+            fits: fit > 0,
+            score: fit > 0 ? fit + c.popularity * 0.1 + Math.random() * 0.5 : c.popularity + Math.random() * 2,
+            turn: Math.pow(Math.random(), 1 / luckOdds(c.char, cond)), // 加權抽樣：由大到小取，機率就會照倍率
+          };
+        });
+      items.sort((a, b) => b.score - a.score);
+      const chosen = [];
+      function fillUnseen() {
+        [true, false].forEach((fits) => {
+          items.filter((x) => x.fits === fits && !memory.seen.has(x.chars[0]) && !chosen.includes(x))
+            .slice(0, 60)
+            .sort((a, b) => b.turn - a.turn)
+            .slice(0, BATCH_SIZE - chosen.length)
+            .forEach((x) => chosen.push(x));
+        });
+      }
+      fillUnseen();
+      const exhausted = chosen.length < BATCH_SIZE;
+      if (exhausted) {
+        memory.seen.clear();
+        fillUnseen();
+      }
+      chosen.forEach((x) => memory.seen.add(x.chars[0]));
+      return { chosen: chosen.map((x) => ({ chars: x.chars })), exhausted };
+    }
+
+    // 雙字名：依符合程度分層收候選，再依常用度加權抽。一個組合用 i * n + j 這個整數代表（i、j 是 chars 的索引），
+    // 不為每個組合建物件，也不排序；沒選寓意時全部組合有幾十萬個，這樣才不會拖慢手機。
+    function pickDouble(cond, locks, memory) {
+      const generation = cond.useGenerationChar ? cond.generationChar : "";
+      // 固定字：字輩字，或使用者鎖住的字。每個名字都有它，不受常用度、同批不重複、次數減半限制，也可以不在字庫裡。
+      const fixed = generation || (locks.given && locks.given.char) || "";
+      const chars = candidatePool(cond).map((c) => c.char).filter((ch) => ch !== fixed);
+      const fixedAt = fixed ? chars.push(fixed) - 1 : -1;
+      const n = chars.length;
+      const pop = chars.map((ch) => charInfo(ch).popularity);
+      // 沒選寓意時全部組合都在同一層，常用度多乘兩次（4 次方），名字才自然；有選寓意時是平方。
+      const power = cond.meaningOrder.length > 0 ? 2 : 4;
+      const baseWeight = chars.map((ch, i) => Math.pow(pop[i], power) * luckOdds(ch, cond));
+      const pinyin = chars.map((ch) => charInfo(ch).pinyin || ch);
+
+      const byFit = new Map(); // 符合程度 -> 字的索引（固定字除外）
+      chars.forEach((ch, i) => {
+        if (i === fixedAt) return;
+        const fit = fitScore(ch, cond);
+        if (!byFit.has(fit)) byFit.set(fit, []);
+        byFit.get(fit).push(i);
+      });
+      const fits = Array.from(byFit.keys());
+      const layerScores = Array.from(new Set(fixed ? fits : fits.flatMap((a) => fits.map((b) => a + b)))).sort((a, b) => b - a);
+
+      // strict：至少一個字常用度 4 以上、另一個 2 以上，而且兩字讀音（含聲調）不同。
+      // 有固定字時，只要求另一個字常用度 2 以上、和固定字不同音。
+      const layers = { true: [], false: [] };
+      function layer(k, strict) {
+        if (layers[strict][k]) return layers[strict][k];
+        const codes = [];
+        if (fixed) {
+          byFit.get(layerScores[k]).forEach((i) => {
+            if (strict && (pop[i] < 2 || pinyin[i] === pinyin[fixedAt])) return;
+            // 字輩放第一字或第二字的家族都有，兩種位置都收；鎖了位置就只留符合的。
+            if (NG.charsMatchGivenLock(locks, [fixed, chars[i]])) codes.push(fixedAt * n + i);
+            if (NG.charsMatchGivenLock(locks, [chars[i], fixed])) codes.push(i * n + fixedAt);
+          });
+        } else {
+          fits.forEach((fit) => {
+            const seconds = byFit.get(layerScores[k] - fit);
+            if (!seconds) return;
+            byFit.get(fit).forEach((i) => {
+              if (strict && pop[i] < 2) return;
+              const least = !strict ? 0 : pop[i] >= 4 ? 2 : 4;
+              for (let s = 0; s < seconds.length; s++) {
+                const j = seconds[s];
+                if (pop[j] < least || i === j || (strict && pinyin[i] === pinyin[j])) continue;
+                codes.push(i * n + j);
+              }
+            });
+          });
+        }
+        layers[strict][k] = codes;
+        return codes;
+      }
+
+      const nameOf = (code) => chars[Math.floor(code / n)] + chars[code % n];
+      const partnerOf = (code) => (code % n === fixedAt ? Math.floor(code / n) : code % n); // 固定字以外的那個字
+      const charIndex = new Map(chars.map((ch, i) => [ch, i]));
+      const chosen = [];
+      const batchUses = new Array(n).fill(0);
+
+      // 前 depth 層裡還沒看過、這一批也還沒選的組合。
+      function unseen(depth, strict) {
+        const seenCodes = new Set(chosen.map((c) => c.code));
+        memory.seen.forEach((name) => {
+          const [a, b] = Array.from(name);
+          if (charIndex.has(a) && charIndex.has(b)) seenCodes.add(charIndex.get(a) * n + charIndex.get(b));
+        });
+        const codes = [];
+        for (let k = 0; k < depth; k++) {
+          const list = layer(k, strict);
+          for (let x = 0; x < list.length; x++) if (!seenCodes.has(list[x])) codes.push(list[x]);
+        }
+        return codes;
+      }
+
+      // 加權抽一個：權重＝（兩字常用度相乘）的平方（沒選寓意時 4 次方）× 兩字的生肖月份倍率，字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
+      function draw(codes, distinct) {
+        const weight = new Float64Array(n);
+        for (let i = 0; i < n; i++) {
+          if (i === fixedAt) { weight[i] = 1; continue; }
+          if (distinct && batchUses[i] > 0) continue;
+          const uses = (memory.charUses.get(chars[i]) || 0) + batchUses[i];
+          weight[i] = baseWeight[i] * Math.pow(0.5, Math.min(uses, 60)); // 上限只是避免小到變成 0
+        }
+        const weightOf = (code) => {
+          const i = (code / n) | 0;
+          return weight[i] * weight[code - i * n];
+        };
+        let total = 0;
+        for (let x = 0; x < codes.length; x++) total += weightOf(codes[x]);
+        let left = Math.random() * total;
+        let last = -1;
+        for (let x = 0; x < codes.length; x++) {
+          const w = weightOf(codes[x]);
+          if (w === 0) continue;
+          last = x;
+          left -= w;
+          if (left < 0) break;
+        }
+        return last;
+      }
+
+      function fill(codes, distinct) {
+        while (chosen.length < BATCH_SIZE) {
+          const at = draw(codes, distinct);
+          if (at < 0) return;
+          const code = codes[at];
+          codes[at] = codes[codes.length - 1];
+          codes.pop();
+          const i = Math.floor(code / n);
+          chosen.push({ chars: [chars[i], chars[code % n]], code });
+          batchUses[i] += 1;
+          batchUses[code % n] += 1;
+        }
+      }
+
+      // 起始層數：收滿門檻為止（看過的也算在內，所以同樣條件的候選範圍固定）。
+      let firstDepth = 0;
+      for (let count = 0; firstDepth < layerScores.length && count < (fixed ? MIN_PARTNERS : MIN_CANDIDATES); firstDepth++) {
+        const codes = layer(firstDepth, true);
+        count += fixed ? new Set(codes.map(partnerOf)).size : codes.length;
+      }
+
+      // 抽不滿時依序放寬：同一批可以重複用字 → 不限常用度與同音 → 再收下一層。
+      // （次數減半只影響機率、不會擋掉任何組合，所以不必另外放寬。）
+      function fillWithRelaxing() {
+        for (let depth = firstDepth; depth <= layerScores.length && chosen.length < BATCH_SIZE; depth++) {
+          const codes = unseen(depth, true);
+          fill(codes, true);
+          fill(codes, false);
+          if (chosen.length < BATCH_SIZE) fill(unseen(depth, false), false);
+        }
+      }
+
+      fillWithRelaxing();
+      const exhausted = chosen.length < BATCH_SIZE;
+      if (exhausted) {
+        // 沒看過的全部用完：跟 NG.sampleExcludingSeen 一樣，清掉已看過紀錄重新起算一輪，不足的從看過的補。
+        memory.seen.clear();
+        fillWithRelaxing();
+      }
+      chosen.forEach((c) => memory.seen.add(nameOf(c.code)));
+      return { chosen: chosen.map((c) => ({ chars: c.chars })), exhausted };
+    }
+
+    return { charInfo, fitScore, luckOdds, candidatePool, pickNames };
+  }
+  // ===== BABY-CORE:END
+
   let babyExtra = null;
+  let core = null; // createBabyCore 的結果，字庫載入後才有
 
   const state = {
     surnameMode: "random",
@@ -57,6 +297,8 @@
   // 一一對應，記錄每張結果卡的字組成與可鎖定單位，不塞進候選物件本身（候選物件會被收藏/分享序列化）。
   const locks = { surname: null, given: null };
   const seenNames = new Set();
+  // 每個字在這輪瀏覽出現過幾次（字 -> 次數），出現越多次越不容易再抽中，讓連按「再產生一次」時用字有變化。
+  const charUses = new Map();
   // 第三十五節：完整姓名（姓氏|名字）層級的已看過紀錄，只給「名字固定、只換姓氏」情境抽姓氏時比對用
   // （NG.pickSurnamesForFixedName）。每批結果的完整姓名都記進來，包含鎖定前看到的那一批。
   const seenFullNames = new Set();
@@ -79,9 +321,8 @@
       fetch("../data/chars-base.json").then((r) => r.json()),
       fetch("../data/baby-extra.json").then((r) => r.json()),
     ]);
-    charsBase = cb;
-    charMap = new Map(charsBase.chars.map((c) => [c.char, c]));
     babyExtra = be;
+    core = createBabyCore(cb, be, NG);
 
     populateZodiacSelect();
     decorateMonthSelect();
@@ -383,7 +624,7 @@
   // 回傳第 1 頁目前未滿足的必填項目清單；兩個欄位都沒填時會回傳兩條，
   // 讓 showStepError 一次疊加顯示，不是填一個才看到下一個（見 NOTES.md）。
   // 第四十二節：每條除了文字（text）還帶對應欄位（field），showStepError 會把那個欄位標成印章紅邊框。
-  // 固定字輩只在雙字名才檢查：#generation-field 只有雙字名才顯示、generateCombos 單字名也不看字輩；
+  // 固定字輩只在雙字名才檢查：#generation-field 只有雙字名才顯示、抽單字名時也不看字輩；
   // 原本不分字數都檢查，開了字輩再切回單字名，會被一個看不到的欄位擋住（第四十二節順手修正）。
   function validateStep1() {
     const errors = [];
@@ -570,6 +811,7 @@
     locks.given = null;
     seenNames.clear();
     seenFullNames.clear();
+    charUses.clear();
     $("#candidate-grid").innerHTML = "";
     $("#lock-status").hidden = true;
 
@@ -579,76 +821,6 @@
     // 回到步驟 1：跟「修改條件」同一套退回瀏覽紀錄的做法（NG.createViewHistory），不是另推一筆新紀錄。
     viewHistory.backTo("step1");
     NG.toast("已清空，重新開始填寫");
-  }
-
-  function charInfo(ch) {
-    const found = charMap.get(ch);
-    if (found) return found;
-    // 使用者輸入的字輩字若不在字庫裡，視為中性分數（不加分不扣分），仍參與組合（10.1）。
-    return { char: ch, pinyin: "", gender: "neutral", tags: [], meaning: "", popularity: 3 };
-  }
-
-  function genderCompatible(charGender) {
-    if (state.gender === "unisex") return true;
-    return charGender === state.gender || charGender === "neutral";
-  }
-
-  function scoreChar(ch, meaningOrder) {
-    let score = 0;
-    const info = charInfo(ch);
-
-    meaningOrder.forEach((key, idx) => {
-      if (info.tags.includes(key)) score += NG.priorityWeight(idx + 1);
-    });
-
-    if (state.zodiacId) {
-      const zodiac = babyExtra.zodiacs.find((z) => z.id === state.zodiacId);
-      const groups = babyExtra.charRadicalGroups[ch] || [];
-      if (zodiac.favorGroups.some((g) => groups.includes(g))) score += 2;
-      if (zodiac.avoidGroups.some((g) => groups.includes(g))) score -= 2;
-    }
-
-    if (state.birthMonth) {
-      const bonus = babyExtra.monthTagBonus[state.birthMonth];
-      if (bonus && info.tags.some((t) => bonus.tags.includes(t))) score += 1;
-    }
-
-    score += info.popularity * 0.1;
-    return score;
-  }
-
-  // 寓意分類（tags）留空的字不進寶寶取名候選池：第七輪字庫擴充時為小說取名灰色調角色補的那批字
-  // （暗、詭、冥、謀、府…，見 NOTES.md 第十二節／第三十二節），刻意不標任何祝福寓意，不適合新生兒命名。
-  // 原本靠低 popularity 壓在排序後段，但「排除已看過」會一路往後抽，連按再產生一次就會抽到，所以改成直接排除。
-  // 小說取名（novel-name.js）有自己的候選邏輯，不受影響。
-  function buildCandidatePool() {
-    return charsBase.chars.filter((c) => c.tags.length > 0 && genderCompatible(c.gender));
-  }
-
-  function generateCombos(pool) {
-    const combos = [];
-    if (state.nameLength === 1) {
-      pool.forEach((c) => combos.push([c.char]));
-    } else {
-      if (state.useGenerationChar && state.generationChar) {
-        // 字輩現實上有些家族放在雙字名的第一字、有些放第二字，不只一種慣例（議題見使用者回饋）。
-        // 兩種位置都生成，交給既有評分機制（10.1/10.3）挑前五，位置不影響分數，結果會自然混合兩種位置。
-        const fixed = state.generationChar;
-        pool.forEach((c) => {
-          if (c.char !== fixed) {
-            combos.push([fixed, c.char]);
-            combos.push([c.char, fixed]);
-          }
-        });
-      } else {
-        pool.forEach((c1) => {
-          pool.forEach((c2) => {
-            if (c1.char !== c2.char) combos.push([c1.char, c2.char]);
-          });
-        });
-      }
-    }
-    return combos;
   }
 
   function pickSurname() {
@@ -665,13 +837,13 @@
   //   單字名鎖住那個字＝名字固定：姓氏隨機時只剩「換姓」這個變化（第三十五節起一次出 5 張卡、各配不同姓氏），
   //   姓氏自訂/不需要/已鎖時每批都是同一個名字（1 張），這是數學上必然的結果，不是錯誤；狀態列會另外說明（見 onLocksChanged）。
   //   開啟「固定字輩」時（只有雙字名有），另一個字跟字輩字只會組成 1 個名字，所以只開放鎖「字輩字所在的位置」，
-  //   效果是指定字輩放第一字或第二字（generateCombos 兩種位置都會生成）。
+  //   效果是指定字輩放第一字或第二字（沒鎖時兩種位置都會出現）。
   function lockUnitsFor(chars, surname) {
     const units = [];
     if (state.surnameMode === "random" && surname) units.push({ type: "surname", value: surname });
     if (chars.length >= 1) {
       chars.forEach((ch, pos) => {
-        // 字輩只對雙字名生效（generateCombos 單字名不看字輩），切回單字名時 state 可能還留著字輩設定，要排除。
+        // 字輩只對雙字名生效，切回單字名時 state 可能還留著字輩設定，要排除。
         if (state.nameLength === 2 && state.useGenerationChar && state.generationChar && ch !== state.generationChar) return;
         // 第四十四節：字輩模式下每個組合本來就都有字輩字，只鎖字沒有意義，這種單位一鎖就連位置一起鎖（fixPos）。
         const isGenUnit = state.nameLength === 2 && state.useGenerationChar && state.generationChar && ch === state.generationChar;
@@ -681,11 +853,6 @@
     return units;
   }
 
-  function matchesLock(chars) {
-    // 第四十四節：預設只鎖字（任何位置有這個字就算），使用者另外按「也固定在首字／末字」才比對位置。
-    return NG.charsMatchGivenLock(locks, chars);
-  }
-
   function runGeneration(opts) {
     const fromForm = !!(opts && opts.fromForm);
     if (fromForm) {
@@ -693,33 +860,9 @@
       locks.given = null;
     }
     const meaningOrder = meaningSorter.getOrder();
-    const pool = buildCandidatePool();
-    let combos = generateCombos(pool);
-
-    combos = combos.map((chars) => {
-      const rawScore = chars.reduce((sum, ch) => sum + scoreChar(ch, meaningOrder), 0);
-      return { chars, score: rawScore + Math.random() * 0.5 };
-    });
-
-    // 沒有任何寓意/祝福標籤時，退回常用度優先＋隨機（10.2）。
-    if (meaningOrder.length === 0) {
-      combos.sort((a, b) => {
-        const popA = a.chars.reduce((s, ch) => s + charInfo(ch).popularity, 0);
-        const popB = b.chars.reduce((s, ch) => s + charInfo(ch).popularity, 0);
-        return (popB + Math.random() * 2) - (popA + Math.random() * 2);
-      });
-    } else {
-      combos.sort((a, b) => b.score - a.score);
-    }
-
-    // 鎖定的字先當硬性條件篩一次（跟字輩同一種做法），再照分數排序結果抽樣。
-    combos = combos.filter((c) => matchesLock(c.chars));
-
-    // 取分數前段做隨機抽樣，讓「再產生一次」在維持相關性的前提下仍有變化（10.3）。
-    // 第十九輪起改成「只從本次瀏覽還沒看過的名字裡抽」，池子用完才允許重複（NG.sampleExcludingSeen）。
-    const topPoolSize = Math.max(30, Math.min(60, combos.length));
-    const { chosen, exhausted } = NG.sampleExcludingSeen(
-      combos, (c) => c.chars.join(""), seenNames, topPoolSize, 5
+    // 沒看過的名字優先，全部看過一輪才會重複（第十九輪起的規則），抽字規則見 BABY-CORE。
+    const { chosen, exhausted } = core.pickNames(
+      Object.assign({}, state, { meaningOrder }), locks, { seen: seenNames, charUses }
     );
     // 單字名鎖住那個字之後只剩 1 個組合，每次再產生一次都會「看完一輪」，這句提示會每次都跳、反而像出錯；
     // 這個情境改由鎖定狀態列說明（見 onLocksChanged），這裡不跳。
@@ -777,7 +920,7 @@
   }
 
   function buildCandidateObject(chars, surname, index) {
-    const infos = chars.map((ch) => charInfo(ch));
+    const infos = chars.map((ch) => core.charInfo(ch));
     const givenName = chars.join("");
     const fullName = surname + givenName;
     // 拼音／威妥瑪拼音含姓氏（2026-11 新增，見 NOTES.md 第二十四節）：以前這裡只拼給名字部分，
