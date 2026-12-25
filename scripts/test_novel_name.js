@@ -70,26 +70,38 @@ const label = (c) => [c.gender].concat(c.qualities, c.personalities, c.orientati
 const FIT = cond({ qualities: ["q"] });
 const mini = (list) => createNovelCore({ chars: list.map(([char, popularity, fit, gender, pinyin]) => ({ char, popularity, gender: gender || "neutral", pinyin: pinyin || char, qualityTags: fit ? ["q"] : [], personalityTags: [], tags: [], meaning: "" })) }, NG);
 
-// 選了精明權謀時應該收進候選的組合：名字 -> 還缺幾項其他選了的條件（兩個字合起來算）
+// 性別條件：該性別加中性；女生選了江湖俠客（fierce_bold）時另外開放 9 個男字（清單寫死在這裡，和程式各寫一份才驗得出來）
+const FIERCE = "fierce_bold";
+const OPENED = Array.from("烈翔馳騁翱毅燃躍驍");
+const genderOk = (x, c) => c.gender === "unisex" || [c.gender, "neutral"].includes(x.gender) || (c.gender === "female" && c.qualities.includes(FIERCE) && OPENED.includes(x.char));
+
+// 主氣質：選了精明權謀，或女生選了江湖俠客（兩個都選時是精明權謀）。有主氣質時改用混搭的抽法。
 const SCHEME = "cunning_scheming";
-const AVOID = new Function(src.match(/const SCHEME_AVOID = [\s\S]*?;\n/)[0] + "return SCHEME_AVOID;")();
-const isScheme = (ch) => info(ch).qualityTags.includes(SCHEME);
-const isCommon = (ch) => !isScheme(ch) && info(ch).tags.length > 0 && info(ch).popularity >= 4;
-const missingOf = (nm, c) => c.qualities.concat(c.personalities).filter((t) => t !== SCHEME && !Array.from(nm).some((ch) => info(ch).qualityTags.concat(info(ch).personalityTags).includes(t))).length;
-function schemePairs(c) {
-  const pool = BASE.chars.filter((x) => (c.gender === "unisex" || [c.gender, "neutral"].includes(x.gender)) && !c.excludeChars.includes(x.char)).map((x) => x.char);
+const leadOf = (c) => (c.qualities.includes(SCHEME) ? SCHEME : c.gender === "female" && c.qualities.includes(FIERCE) ? FIERCE : "");
+const avoidOf = (name) => new Function(src.match(new RegExp("const " + name + " = [\\s\\S]*?;\\n"))[0] + "return " + name + ";")();
+const AVOIDS = { [SCHEME]: avoidOf("SCHEME_AVOID"), [FIERCE]: avoidOf("FIERCE_AVOID") };
+const AVOID = AVOIDS[SCHEME];
+const isLead = (ch, lead) => info(ch).qualityTags.includes(lead);
+const isCommonFor = (ch, lead) => !isLead(ch, lead) && info(ch).tags.length > 0 && info(ch).popularity >= 4;
+const isScheme = (ch) => isLead(ch, SCHEME);
+const isCommon = (ch) => isCommonFor(ch, SCHEME);
+// 有主氣質時應該收進候選的組合：名字 -> 還缺幾項其他選了的條件（兩個字合起來算）
+const missingOf = (nm, c) => c.qualities.concat(c.personalities).filter((t) => t !== leadOf(c) && !Array.from(nm).some((ch) => info(ch).qualityTags.concat(info(ch).personalityTags).includes(t))).length;
+function leadPairs(c) {
+  const lead = leadOf(c);
+  const pool = BASE.chars.filter((x) => genderOk(x, c) && !c.excludeChars.includes(x.char)).map((x) => x.char);
   const all = new Map();
-  const mixed = (a, b) => isScheme(a) && info(a).popularity >= 2 && isCommon(b);
-  const strong = pool.filter(isScheme);
-  const add = (a, b) => { if (!AVOID.has(a + b) && info(a).pinyin !== info(b).pinyin && (mixed(a, b) || mixed(b, a) || (isScheme(a) && isScheme(b) && goodPair(a, b)))) all.set(a + b, missingOf(a + b, c)); };
+  const mixed = (a, b) => isLead(a, lead) && info(a).popularity >= 2 && isCommonFor(b, lead);
+  const strong = pool.filter((ch) => isLead(ch, lead));
+  const add = (a, b) => { if (!AVOIDS[lead].has(a + b) && info(a).pinyin !== info(b).pinyin && (mixed(a, b) || mixed(b, a) || (isLead(a, lead) && isLead(b, lead) && goodPair(a, b)))) all.set(a + b, missingOf(a + b, c)); };
   strong.forEach((a) => pool.forEach((b) => { add(a, b); add(b, a); }));
   return all;
 }
 
-// 真的字庫裡，某個條件下應該收進候選的組合（全部列出來逐一比對）。選了精明權謀時只列其他條件全部涵蓋的。
+// 真的字庫裡，某個條件下應該收進候選的組合（全部列出來逐一比對）。有主氣質時只列其他條件全部涵蓋的。
 function candidates(c) {
-  if (c.qualities.includes(SCHEME)) return { all: new Map(Array.from(schemePairs(c)).filter(([, missing]) => missing === 0)), lowest: 0 };
-  const pool = BASE.chars.filter((x) => (c.gender === "unisex" || [c.gender, "neutral"].includes(x.gender)) && !c.excludeChars.includes(x.char)).map((x) => x.char);
+  if (leadOf(c)) return { all: new Map(Array.from(leadPairs(c)).filter(([, missing]) => missing === 0)), lowest: 0 };
+  const pool = BASE.chars.filter((x) => genderOk(x, c) && !c.excludeChars.includes(x.char)).map((x) => x.char);
   const layers = new Map();
   pool.forEach((a) => pool.forEach((b) => {
     if (!goodPair(a, b)) return;
@@ -120,7 +132,7 @@ function candidates(c) {
   same(["澈", "雅", "雲"].map((ch) => core.fitScore(ch, cond({ gender: "male", orientation: "danmei", qualities: ["rational_precise", "scholarly", "noble_elegant"], personalities: ["zheng_zhi"] }))),
     [2, 2, 0], "符合程度要等於命中的氣質與性格數，不含常用度、性別與情感取向");
   [["male", ["cunning_scheming"], []], ["female", ["mysterious_dark"], []], ["male", ["fierce_bold"], ["ba_qi"]], ["female", ["innocent_young"], ["huo_po", "wen_rou"]],
-    ["unisex", ["rational_precise"], ["jiao_xia"]], ["female", ["scholarly"], ["leng_yan"]]].forEach(([gender, qualities, personalities]) => {
+    ["unisex", ["rational_precise"], ["jiao_xia"]], ["unisex", ["fierce_bold"], []], ["female", ["fierce_bold"], []], ["female", ["fierce_bold"], ["jian_yi"]], ["female", ["scholarly"], ["leng_yan"]]].forEach(([gender, qualities, personalities]) => {
     const c = cond({ gender, qualities, personalities });
     const want = candidates(c);
     let atLowest = 0;
@@ -132,6 +144,42 @@ function candidates(c) {
     }
     ok(atLowest > 0, "沒收滿 600 個就停了（最後一層都沒抽到）", label(c));
   });
+}
+
+// ---------- 江湖俠客（fierce_bold）：可用字數、只給女生這個氣質開放的男字、只給小說的新字 ----------
+{
+  const saved = seed; // 這一段抽完還原亂數，後面各段的亂數序列不受影響
+  const pool = (gender, qualities, personalities) => core.candidatePool(cond({ gender, qualities: qualities || [], personalities: personalities || [] }));
+  const fierce = (gender) => pool(gender, [FIERCE]).filter((x) => x.qualityTags.includes(FIERCE)).length;
+  same([fierce("female"), fierce("male"), fierce("unisex")], [49, 117, 120], "江湖俠客：女、男、不限性別的可用字數");
+  ok(OPENED.length === 9 && OPENED.every((ch) => info(ch).gender === "male" && info(ch).qualityTags.includes(FIERCE)), "江湖俠客：開放的字在字庫裡要是帶這個標籤的男字");
+
+  // 女生：沒選江湖俠客時一個都不能有（只選性格也一樣），選了就剛好多這 9 個；男生與不限性別只看字庫的 gender
+  const plainPool = (gender) => BASE.chars.filter((x) => gender === "unisex" || [gender, "neutral"].includes(x.gender)).map((x) => x.char);
+  const chars = (list) => list.map((x) => x.char);
+  [[[], []]].concat(QUALITIES.map((q) => [[q.id], []]), PERSONALITIES.map((p) => [[], [p.id]]), [[[FIERCE, SCHEME], []], [["scholarly", SCHEME], []]]).forEach(([q, p]) => {
+    ["male", "unisex"].forEach((gender) => same(chars(pool(gender, q, p)), plainPool(gender), "江湖俠客：男生與不限性別的候選不能變"));
+    const want = new Set(plainPool("female").concat(q.includes(FIERCE) ? OPENED : []));
+    const got = chars(pool("female", q, p));
+    ok(got.length === want.size && got.every((ch) => want.has(ch)), "江湖俠客：開放的男字只能在女生選了這個氣質時出現", [q, p]);
+  });
+  const drawn = (q, orientation) => new Set(batches(cond({ gender: "female", qualities: q, orientation: orientation || "" }), null, 60).flatMap(names).join(""));
+  ["", "yanqing", "danmei", "baihe"].forEach((o) => { const d = drawn([FIERCE], o); ok(OPENED.some((ch) => d.has(ch)), "江湖俠客：開放的字要抽得到", o); });
+  ok(!OPENED.some((ch) => drawn(["scholarly"]).has(ch)), "江湖俠客：文靜書卷的女生不能抽到開放的字");
+  ok(OPENED.some((ch) => drawn([FIERCE, SCHEME]).has(ch)), "江湖俠客：同時選精明權謀時也抽得到開放的字");
+  ok(!core.candidatePool(cond({ gender: "female", qualities: [FIERCE], excludeChars: ["烈"] })).some((x) => x.char === "烈"), "江湖俠客：開放的字也要能排除");
+
+  // 俠、傲和多數字搭起來不自然，不開放給女生；男生照常可用
+  QUALITIES.forEach((q) => ok(!pool("female", [q.id]).some((x) => "俠傲".includes(x.char)), "江湖俠客：女生不能出現俠、傲", q.id));
+  ok(!["俠", "傲"].some((ch) => drawn([FIERCE]).has(ch)), "江湖俠客：女生抽到俠或傲");
+  ok(["俠", "傲"].every((ch) => pool("male", [FIERCE]).some((x) => x.char === ch)), "江湖俠客：男生要保留俠、傲");
+
+  // 寶寶取名只收有寓意的字：7 個新字只給小說，另外 4 個寶寶也能用
+  const babySrc = read("js", "baby-name.js");
+  const baby = new Function(babySrc.slice(babySrc.indexOf("// ===== BABY-CORE:START"), babySrc.indexOf("// ===== BABY-CORE:END")) + "\nreturn createBabyCore;")()(BASE, JSON.parse(read("data", "baby-extra.json")), NG);
+  const babyPool = (gender) => chars(baby.candidatePool({ gender, meaningOrder: [], excludeChars: [] }));
+  same(["male", "female", "unisex"].map((g) => Array.from("颯隼鉞迅焰熾纓驍越焱屹").filter((ch) => babyPool(g).includes(ch)).join("")), ["驍越焱屹", "越焱屹", "驍越焱屹"], "寶寶取名能用的新字：男、女、不限性別");
+  seed = saved;
 }
 
 // ---------- 規則 3、5：權重、減半、情感取向倍率 ----------
@@ -216,8 +264,9 @@ const limitOf = (gender, key) => (key === "" ? [90, 4] : NARROW[gender].includes
       ok(!all.has(x.chars.join("")), "看過的名字又出現", where);
       all.add(x.chars.join(""));
       ok(goodPair(x.chars[0], x.chars[1]), "常用度或同音不符規則", where);
-      ok(x.chars.every((ch) => gender === "unisex" || [gender, "neutral"].includes(info(ch).gender)), "性別不符", where);
+      ok(x.chars.every((ch) => genderOk(info(ch), c)), "性別不符", where);
       ok(!(q || p) || x.chars.some((ch) => hits(ch, c) > 0), "有選條件時至少一個字要符合", where);
+      ok(q !== FIERCE || gender === "female" || x.chars.every((ch) => hits(ch, c) > 0), "江湖俠客：男生與不限性別不混搭，兩個字都要符合", where);
       x.chars.forEach((ch) => { count[ch] = (count[ch] || 0) + 1; });
     });
   });
@@ -229,25 +278,26 @@ const limitOf = (gender, key) => (key === "" ? [90, 4] : NARROW[gender].includes
   if (SHOW) console.log(label(c) + "：" + kinds + " 個不同的字，單一字最多 " + most + " 次");
 }));
 
-// ---------- 精明權謀：一個權謀字配常見字為主，涵蓋越多其他條件的越先出 ----------
+// ---------- 混搭的抽法（精明權謀、女生的江湖俠客）：一個主氣質的字配常見字為主，涵蓋越多其他條件的越先出 ----------
 {
   // 真的字庫：每個名字都要合規則，而且前面沒有更符合、又不重複用字的名字可以抽
   const others = QUALITIES.map((q) => [[q.id], []]).filter(([[q]]) => q !== SCHEME).concat(PERSONALITIES.map((p) => [[], [p.id]]));
   const two = [[["noble_elegant"], ["gao_leng"]], [[], ["ba_qi", "du_she"]], [["folk_grassroots", "fierce_bold"], []], [[], ["hao_mai", "du_she", "yin_yu"]]];
-  ["male", "female", "unisex"].forEach((gender) => [[[], []]].concat(others, two).forEach(([qualities, personalities]) => {
-    const c = cond({ gender, qualities: [SCHEME].concat(qualities), personalities });
-    const pairs = schemePairs(c);
+  [["male", SCHEME], ["female", SCHEME], ["unisex", SCHEME], ["female", FIERCE]].forEach(([gender, lead]) => [[[], []]].concat(others, two).filter(([q]) => !q.includes(lead)).forEach(([qualities, personalities]) => {
+    const c = cond({ gender, qualities: [lead].concat(qualities), personalities });
+    same(leadOf(c), lead, "混搭：測試的主氣質不對");
+    const pairs = leadPairs(c);
     const seen = new Set();
     batches(c, null, 6).forEach((b) => {
       const where = [label(c), names(b)];
-      ok(b.chosen.length === 5 && !b.exhausted && new Set(names(b).join("")).size === 10, "權謀：每批 5 個雙字名，不重複用字", where);
+      ok(b.chosen.length === 5 && !b.exhausted && new Set(names(b).join("")).size === 10, "混搭：每批 5 個雙字名，不重複用字", where);
       const used = new Set();
       names(b).forEach((nm) => {
-        ok(pairs.has(nm) && !seen.has(nm), "權謀：名字不合規則，或看過的又出現", [where, nm]);
+        ok(pairs.has(nm) && !seen.has(nm), "混搭：名字不合規則，或看過的又出現", [where, nm]);
         const missing = pairs.get(nm);
         let better = "";
         if (missing > 0) pairs.forEach((m, x) => { if (m < missing && !seen.has(x) && !used.has(x[0]) && !used.has(x[1])) better = x; });
-        ok(!better, "權謀：還有涵蓋更多條件的名字可以抽", [where, nm, better]);
+        ok(!better, "混搭：還有涵蓋更多條件的名字可以抽", [where, nm, better]);
         seen.add(nm);
         Array.from(nm).forEach((ch) => used.add(ch));
       });
@@ -259,20 +309,40 @@ const limitOf = (gender, key) => (key === "" ? [90, 4] : NARROW[gender].includes
     const [a, b] = Array.from(nm);
     ok(nm.length === 2 && BASE.chars.some((x) => x.char === a) && BASE.chars.some((x) => x.char === b) && (isScheme(a) || isScheme(b)), "權謀：避開清單裡有抽不到的組合", nm);
   });
+  // 女生的江湖俠客：避開清單裡的組合拿掉清單就抽得到，有清單時不管有沒有鎖定字都抽不出來；清單不能影響男生
+  const girl = cond({ gender: "female", qualities: [FIERCE] });
+  const boy = cond({ gender: "male", qualities: [FIERCE] });
+  const girlPool = core.candidatePool(girl).map((x) => x.char);
+  const fits = (a, b) => isLead(a, FIERCE) && (isLead(b, FIERCE) ? goodPair(a, b) : info(a).popularity >= 2 && isCommonFor(b, FIERCE)) && info(a).pinyin !== info(b).pinyin;
+  AVOIDS[FIERCE].forEach((nm) => {
+    const [a, b] = Array.from(nm);
+    ok(nm.length === 2 && girlPool.includes(a) && girlPool.includes(b) && (fits(a, b) || fits(b, a)), "江湖俠客：避開清單裡有抽不到的組合", nm);
+  });
+  ok(["毅玉", "岱瑜", "飛翔"].every((nm) => AVOIDS[FIERCE].has(nm)) && AVOIDS[FIERCE].size > 100, "江湖俠客：避開清單沒有讀到", AVOIDS[FIERCE].size);
+  ["荊", "陽", "毅", "岱", "怡", "子"].forEach((ch) => batches(girl, lockOf(ch), 40).flatMap(names)
+    .forEach((nm) => ok(!AVOIDS[FIERCE].has(nm), "江湖俠客：抽到要避開的組合", nm)));
+  ok(batches(boy, lockOf("翔"), 20).flatMap(names).some((nm) => AVOIDS[FIERCE].has(nm)), "江湖俠客：避開清單不能影響男生");
   ok(AVOID.has("樞棋") && AVOID.has("權謀") && AVOID.size > 100, "權謀：避開清單沒有讀到", AVOID.size);
   ["樞", "深", "默", "棋"].forEach((ch) => batches(cond({ qualities: [SCHEME] }), lockOf(ch), 40).flatMap(names)
     .forEach((nm) => ok(!AVOID.has(nm), "權謀：抽到要避開的組合", nm)));
 
   // 比例：三分之二是混搭，權謀字前後各半。單選、加性格、加另一個氣質、情感取向都一樣。
   // （兩個權謀字又涵蓋全部條件的組合很少時，同一批用完就只剩混搭，比例會高一些，例如女生加霸氣約四分之三。）
-  [cond({ gender: "male" }), cond({ gender: "female" }), cond({ gender: "male", personalities: ["gao_leng"] }), cond({ gender: "female", personalities: ["jiao_xia"] }), cond({ gender: "female", qualities: ["noble_elegant"], orientation: "baihe" })].forEach((c0) => {
-    const c = Object.assign({}, c0, { qualities: [SCHEME].concat(c0.qualities) });
+  [cond({ gender: "male" }), cond({ gender: "female" }), cond({ gender: "male", personalities: ["gao_leng"] }), cond({ gender: "female", personalities: ["jiao_xia"] }), cond({ gender: "female", qualities: ["noble_elegant"], orientation: "baihe" })].map((c0) => Object.assign({}, c0, { qualities: [SCHEME].concat(c0.qualities) }))
+    .concat(girl, Object.assign({}, girl, { orientation: "baihe" }), Object.assign({}, girl, { personalities: ["jian_yi"] }), Object.assign({}, girl, { personalities: ["hao_mai"] })).forEach((c) => {
+    const lead = leadOf(c);
     const all = Array.from({ length: 300 }, () => batches(c, null, 2).flatMap(names)).flat();
-    const mixed = all.filter((nm) => !Array.from(nm).every(isScheme));
-    near(mixed.length / all.length, 2 / 3, "權謀：混搭要占三分之二 " + label(c));
-    ok(Math.abs(mixed.filter((nm) => isScheme(nm[0])).length / mixed.length - 0.5) < 0.04, "權謀：混搭時前後位置各半", label(c));
+    ok(all.every((nm) => Array.from(nm).some((ch) => isLead(ch, lead))), "混搭：至少要有一個主氣質的字", label(c));
+    const mixed = all.filter((nm) => !Array.from(nm).every((ch) => isLead(ch, lead)));
+    near(mixed.length / all.length, 2 / 3, "混搭要占三分之二 " + label(c));
+    ok(Math.abs(mixed.filter((nm) => isLead(nm[0], lead)).length / mixed.length - 0.5) < 0.04, "混搭時前後位置各半", label(c));
     if (SHOW) console.log(label(c) + "：混搭 " + (mixed.length / all.length * 100).toFixed(1) + "%");
   });
+
+  // 沒有一個俠客字帶文雅書卷，所以女生兩個都選時全部是混搭，而且另一個字一定是文雅書卷
+  ok(!BASE.chars.some((x) => isLead(x.char, FIERCE) && x.qualityTags.includes("scholarly")), "江湖俠客：字庫有俠客字帶文雅書卷了，下一項要改");
+  batches(Object.assign({}, girl, { qualities: [FIERCE, "scholarly"] }), null, 10).flatMap(names).forEach((nm) =>
+    ok(Array.from(nm).filter((ch) => isLead(ch, FIERCE)).length === 1 && Array.from(nm).some((ch) => info(ch).qualityTags.includes("scholarly")), "江湖俠客加文雅書卷：要一個俠客字配一個文雅書卷的字", nm));
 
   // 自編小字庫：[字, 常用度, 標籤, 有沒有寓意, 拼音]，S 是精明權謀
   const S = SCHEME;
@@ -313,16 +383,21 @@ const limitOf = (gender, key) => (key === "" ? [90, 4] : NARROW[gender].includes
   // 鎖定：鎖權謀字時另一個字是常見字或權謀字；鎖一般字時另一個字一定是權謀字，也要補上其他條件
   const c = cond({ gender: "male", qualities: [S], personalities: ["gao_leng"] });
   const rare = BASE.chars.find((x) => isScheme(x.char) && x.popularity === 1 && x.gender !== "female").char;
-  ["謀", rare, "雲"].forEach((ch) => [null, 0, 1].forEach((pos) => {
+  const girlJian = Object.assign({}, girl, { personalities: ["jian_yi"] });
+  const locked = ["謀", rare, "雲"].map((ch) => [c, ch]).concat(["毅", "犀", "雲"].map((ch) => [girlJian, ch])); // 毅是只對女生這個氣質開放的男字，犀常用度 1
+  locked.forEach(([c, ch]) => [null, 0, 1].forEach((pos) => {
+    const lead = leadOf(c);
+    const isScheme = (x) => isLead(x, lead);
+    const isCommon = (x) => isCommonFor(x, lead);
     const all = batches(c, lockOf(ch, pos), 6);
     const nms = all.flatMap(names);
     const partners = nms.map((nm) => nm.replace(ch, ""));
-    ok(new Set(nms).size === 30 && all.every((b) => new Set(names(b).map((nm) => nm.replace(ch, ""))).size === 5), "權謀鎖定：每批 5 個，另一個字不重複", [ch, pos, nms]);
-    ok(nms.every((nm) => (pos === null ? nm.includes(ch) : nm[pos] === ch)), "權謀鎖定：鎖定的字不在指定位置", [ch, pos, nms]);
-    ok(partners.every((x) => (isScheme(x) && info(x).popularity >= 2) || (isScheme(ch) && isCommon(x))), "權謀鎖定：另一個字不合規則", [ch, pos, partners]);
-    if (isScheme(ch)) ok(partners.some(isScheme) && partners.some(isCommon), "權謀鎖定：權謀字與常見字都要抽得到", [ch, pos, partners]);
+    ok(new Set(nms).size === 30 && all.every((b) => new Set(names(b).map((nm) => nm.replace(ch, ""))).size === 5), "混搭鎖定：每批 5 個，另一個字不重複", [ch, pos, nms]);
+    ok(nms.every((nm) => (pos === null ? nm.includes(ch) : nm[pos] === ch)), "混搭鎖定：鎖定的字不在指定位置", [ch, pos, nms]);
+    ok(partners.every((x) => (isScheme(x) && info(x).popularity >= 2) || (isScheme(ch) && isCommon(x))), "混搭鎖定：另一個字不合規則", [ch, pos, partners]);
+    if (isScheme(ch)) ok(partners.some(isScheme) && partners.some(isCommon), "混搭鎖定：主氣質的字與常見字都要抽得到", [ch, pos, partners]);
     const lacking = nms.map((nm) => missingOf(nm, c));
-    ok(lacking.every((x, i) => i === 0 || lacking[i - 1] <= x), "權謀鎖定：涵蓋高冷的要先出完", [ch, pos, nms]);
+    ok(lacking.every((x, i) => i === 0 || lacking[i - 1] <= x), "混搭鎖定：涵蓋性格的要先出完", [ch, pos, nms]);
   }));
 
   // 排除字；權謀字全部排除時照一般抽法，仍抽得滿

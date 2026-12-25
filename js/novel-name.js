@@ -137,10 +137,14 @@
   const MIN_CANDIDATES = 600; // 從最符合條件的一層開始收，收滿這麼多個組合就停
   const MIN_PARTNERS = 30; // 鎖定字時只剩另一個字能變，改成收滿這麼多個字；沿用 600 會把不符合條件的字也收進來
 
-  // 選了「精明權謀」時改用的抽法：這種字多半偏暗，兩個字都用權謀字不像人名，所以多數名字改成「一個權謀字＋一個常見名字用字」。
-  // 常見名字用字＝不帶精明權謀、有寓意、常用度 4 以上。只在使用者選了這個氣質時生效，其他條件的抽法不變。
+  // 有兩種情形會以一個氣質當「主氣質」，改用混搭的抽法：選了「精明權謀」（字多半偏暗），或選女生又選了「江湖俠客」（字多半剛硬）。
+  // 兩個字都用這種字不像人名，所以多數名字改成「一個主氣質的字＋一個常見名字用字」。兩個都選時主氣質是精明權謀，江湖俠客算其他條件。
+  // 常見名字用字＝不帶主氣質、有寓意、常用度 4 以上。沒有主氣質時照一般抽法。
   const SCHEME = "cunning_scheming";
-  const SCHEME_SHARE = { mixed: 2, both: 1 }; // 混搭與兩字都是權謀字的比例，先照這個決定要哪一種，再從裡面抽
+  const FIERCE = "fierce_bold";
+  const isFierceGirl = (cond) => cond.gender === "female" && cond.qualities.includes(FIERCE);
+  const leadOf = (cond) => (cond.qualities.includes(SCHEME) ? SCHEME : isFierceGirl(cond) ? FIERCE : "");
+  const LEAD_SHARE = { mixed: 2, both: 1 }; // 混搭與兩字都是主氣質的字的比例，先照這個決定要哪一種，再從裡面抽
   // 選了精明權謀時不出的組合：前一段是現成的詞，後一段是諧音不好（例如「樞棋」像輸棋、「深蘊」像身孕）。
   const SCHEME_AVOID = new Set((
     "周瑜 傾家 傾心 圖文 圖書 圖畫 圖謀 圖鑑 圖騰 平衡 平權 均衡 均權 君權 強權 航權 品鑑 巧妙 巧言 奇妙 奇巧 奇景 奇觀 奇偉 奇珍 奇文 奇志 奇策 奇謀 希奇 " +
@@ -152,6 +156,24 @@
     "樞棋 樞奇 樞琦 樞琪 樞祺 樞淇 樞弈 樞盈 樞嘉 樞佳 福樞 蘊樞 韞樞 深蘊 深韞 沉詩 權詩 銓詩 詩靈 詩辯 詩謨 瓏子 碩觀 楓觀 陽微 揚微 茵謀 音謀 茵擇 音擇 " +
     "安藏 諳藏 海藏 晦藏 惠藏 慧藏 卉藏 藏深 玥馭 淵馭 斂馭 練馭 晴馭 思馭 碩馭 蔚鏡 楠權 冠機 子機 機靖 機騰 御棠 含欣 晦弈 周喆 玄念 識靈"
   ).split(" "));
+
+  // 選女生又選了江湖俠客時不出的組合：前 47 個是現成的詞，後面是和不好聽的詞同音（例如「毅玉」像抑鬱、「岱瑜」像帶魚），對照教育部辭典挑選。
+  const FIERCE_AVOID = new Set((
+    "凱子 飛語 飛文 飛子 飛書 越子 纓子 翎子 陽文 陽平 陽韻 英文 英語 馳爽 爽然 明旌 凌晨 念力 靈力 智力 心力 思力 毅力 敏銳 銳敏 敏捷 迅捷 飛翔 翱翔 飛馳 飛躍 飛越 馳騁 騁馳 奮飛 卓越 屹立 奮然 柔韌 清爽 舒爽 爽心 焰心 菁英 " +
+    "宣揚 揚言 洛陽 怡荊 宜荊 儀荊 怡旌 宜旌 儀旌 玉荊 昱荊 鈺荊 毓荊 玉旌 昱旌 鈺旌 毓旌 茵荊 音荊 茵旌 音旌 荊子 荊梓 旌子 旌梓 婷荊 廷荊 庭荊 亭荊 婷旌 廷旌 庭旌 亭旌 玥荊 玥旌 躍菁 躍晶 躍荊 躍旌 越菁 越晶 越荊 越旌 荊琪 " +
+    "荊琦 荊祺 荊淇 旌琪 旌琦 旌祺 旌淇 承荊 承旌 陽微 陽薇 陽葳 揚微 揚薇 揚葳 陽茉 揚茉 夏力 力吉 熾麗 熾莉 熾立 奮之 韌莘 婷翎 廷翎 庭翎 亭翎 婷凌 廷凌 庭凌 亭凌 翎棠 凌棠 翎蔚 凌蔚 毅之 翊之 羿之 屹之 捷之 翎馳 凌馳 玲馳 " +
+    "靈馳 韌詩 雁詩 焱詩 焰詩 迅晴 迅潔 迅婕 維岱 唯岱 毅玉 毅昱 毅鈺 毅毓 翊玉 翊昱 翊鈺 翊毓 羿玉 羿昱 羿鈺 羿毓 屹玉 屹昱 屹鈺 屹毓 捷和 君烈 均烈 思烈 瀾瑋 瀾緯 捷馳 潔馳 婕馳 捷斐 捷玉 捷昱 捷鈺 捷毓 躍玉 躍昱 躍鈺 躍毓 " +
+    "越玉 越昱 越鈺 越毓 鳶晴 鳶玉 鳶昱 鳶鈺 鳶毓 鳶嘉 鳶家 鳶佳 明鳶 茗鳶 辰鳶 晨鳶 宸鳶 涵鳶 晗鳶 莘鳶 捷媛 媛奮 烈品 卓烈 夏烈 瑜烈 妤烈 榆烈 渝烈 詩捷 夏捷 迪毅 迪翊 迪羿 迪屹 茜毅 倩毅 茜翊 倩翊 茜羿 倩羿 茜屹 倩屹 璃毅 " +
+    "璃翊 璃羿 璃屹 毅蔚 翊蔚 羿蔚 屹蔚 軒驍 萱驍 瑄驍 宣驍 驍筱 珊驍 雁品 焱品 焰品 笙雁 笙焱 笙焰 韌淑 韌書 韌舒 暉炘 涵炘 晗炘 璃炘 詩翎 詩凌 荊夏 旌夏 雁星 焱星 焰星 烈晏 烈雁 烈莘 飛雯 熾莘 熾蓓 楠翱 茜炘 倩炘 毅楠 翊楠 " +
+    "羿楠 屹楠 岱瑜 岱妤 岱榆 岱渝 琪岱 琦岱 祺岱 淇岱 笙岱 蓓岱 岱棠 力之 力青 力清 熙毅 晞毅 希毅 溪毅 熙翊 晞翊 希翊 溪翊 犀毅 犀翊 犀羿 熙羿 晞羿 希羿 溪羿 熙屹 晞屹 希屹 溪屹 翎陽 翎揚 玲陽 靈陽 玲揚 靈揚 凌陽 凌揚 珊陽 " +
+    "珊揚 飛凰 菲凰 霏凰 凰瑜 凰妤 凰榆 凰渝 凰善 凰楓 荊吉 旌吉 荊瑜 荊妤 荊榆 荊渝 旌瑜 旌妤 旌榆 旌渝 飛詩 飛瑜 飛妤 飛榆 飛渝 飛苡 飛以 飛茉 冠瀾 瀾璐 陽玉 陽昱 陽鈺 陽毓 揚玉 揚昱 揚鈺 揚毓 翱瑜 翱妤 翱榆 翱渝 翱棠 茉勁 " +
+    "蔚勁 念荊 念旌 蔚荊 蔚旌 棠炘 文銳 雯銳 力如 力儒 苡荊 以荊 苡旌 以旌 勁然 靖燃 靜燃 啟飛 飛梓 烈寧 烈凝 詠馳 玉馳 昱馳 鈺馳 毓馳 景翎 景凌 玥奮 躍奮 越奮 蓓奮 莘奮 騫明 騫茗 躍蔚 越蔚 躍吉 越吉 驍詩 驍樺 驍吉 驍妍 驍言 " +
+    "筱炘 凌如 翎如 詩勁 力瑋 力緯 岱子 馳子 心爽 雅力"
+  ).split(" "));
+  const LEAD_AVOID = { [SCHEME]: SCHEME_AVOID, [FIERCE]: FIERCE_AVOID };
+
+  // 選女生又選了江湖俠客時另外開放的男字：女俠也常用這些字，但女生選其他氣質時不適合，所以只在這個條件開放，字庫的 gender 不改。
+  const FIERCE_OPEN = new Set("烈翔馳騁翱毅燃躍驍");
 
   // 情感取向（言情/耽美/百合）加分項。見 NOTES.md 的判斷記錄：
   // 耽美／百合在定義上就是男男／女女配對，這是配對類型的結構性事實，不是憑空發明的語意連結；
@@ -190,8 +212,9 @@
 
     // 選男或女時只用該性別加中性的字，不限性別用全部；特殊需求要避開的字一律不進候選。
     function candidatePool(cond) {
+      const open = isFierceGirl(cond);
       return charsBase.chars.filter((c) => !cond.excludeChars.includes(c.char) &&
-        (cond.gender === "unisex" || c.gender === cond.gender || c.gender === "neutral"));
+        (cond.gender === "unisex" || c.gender === cond.gender || c.gender === "neutral" || (open && FIERCE_OPEN.has(c.char))));
     }
 
     // 抽一批名字，回傳 { chosen: [{ chars }], exhausted }，並把結果記進 memory。
@@ -208,41 +231,42 @@
       const baseWeight = chars.map((ch, i) => pop[i] * orientationOdds(ch, cond));
       const pinyin = chars.map((ch) => charInfo(ch).pinyin || ch);
 
-      // 選了精明權謀時（候選字裡一個權謀字都沒有就照一般抽法）：每個名字至少一個權謀字，
+      // 有主氣質時（候選字裡一個主氣質的字都沒有就照一般抽法）：每個名字至少一個主氣質的字，
       // 其他選了的氣質與性格看兩個字合起來涵蓋幾項，涵蓋越多的層越先出。needs 的每個位元代表一項。
-      const isScheme = chars.map((ch) => (charInfo(ch).qualityTags || []).includes(SCHEME));
-      const scheme = cond.qualities.includes(SCHEME) && isScheme.includes(true);
-      const others = cond.qualities.filter((q) => q !== SCHEME).concat(cond.personalities);
+      const lead = leadOf(cond);
+      const isLead = chars.map((ch) => (charInfo(ch).qualityTags || []).includes(lead));
+      const useLead = isLead.includes(true);
+      const others = cond.qualities.filter((q) => q !== lead).concat(cond.personalities);
       const needs = chars.map((ch) => {
         const own = (charInfo(ch).qualityTags || []).concat(charInfo(ch).personalityTags || []);
         return others.reduce((bits, t, k) => (own.includes(t) ? bits | (1 << k) : bits), 0);
       });
-      const isCommon = chars.map((ch, i) => !isScheme[i] && pop[i] >= 4 && (charInfo(ch).tags || []).length > 0);
+      const isCommon = chars.map((ch, i) => !isLead[i] && pop[i] >= 4 && (charInfo(ch).tags || []).length > 0);
 
       // 一次分好全部的層，第 k 層是「還缺 k 項」的組合。strict 時兩字不能同音，而且：
-      // 混搭要權謀字常用度 2 以上配常見字；兩個權謀字至少一個常用度 3 以上；有固定字時，另一個字要是常用度 2 以上的權謀字或常見字。
-      function schemeLayers(strict) {
+      // 混搭要主氣質的字常用度 2 以上配常見字；兩個都是主氣質的字時至少一個常用度 3 以上；有固定字時，另一個字要是常用度 2 以上的主氣質的字或常見字。
+      function leadLayers(strict) {
         const out = others.map(() => []).concat([[]]);
         const fits = (i, j) => {
           if (pinyin[i] === pinyin[j]) return false;
           if (fixed) {
             const p = i === fixedAt ? j : i;
-            return isCommon[p] || (isScheme[p] && pop[p] >= 2);
+            return isCommon[p] || (isLead[p] && pop[p] >= 2);
           }
-          return isScheme[j] ? Math.max(pop[i], pop[j]) >= 3 : pop[i] >= 2 && isCommon[j];
+          return isLead[j] ? Math.max(pop[i], pop[j]) >= 3 : pop[i] >= 2 && isCommon[j];
         };
         const add = (i, j, missing) => {
-          if (SCHEME_AVOID.has(chars[i] + chars[j])) return;
+          if (LEAD_AVOID[lead].has(chars[i] + chars[j])) return;
           if (!fixed || NG.charsMatchGivenLock(locks, [chars[i], chars[j]])) out[missing].push(i * n + j);
         };
         for (let i = 0; i < n; i++) {
-          if (!isScheme[i]) continue;
+          if (!isLead[i]) continue;
           for (let j = 0; j < n; j++) {
             if (i === j || (fixed && i !== fixedAt && j !== fixedAt) || (strict && !fits(i, j))) continue;
             const both = needs[i] | needs[j];
             const missing = others.filter((t, k) => !(both & (1 << k))).length;
             add(i, j, missing);
-            if (!isScheme[j]) add(j, i, missing); // 兩個都是權謀字時，反過來的順序會在 i、j 對調時收到
+            if (!isLead[j]) add(j, i, missing); // 兩個都是主氣質的字時，反過來的順序會在 i、j 對調時收到
           }
         }
         return out;
@@ -262,7 +286,7 @@
       // 有固定字時，只要求另一個字常用度 2 以上、和固定字不同音。
       const layers = { true: [], false: [] };
       function layer(k, strict) {
-        if (scheme && !layers[strict].length) layers[strict] = schemeLayers(strict);
+        if (useLead && !layers[strict].length) layers[strict] = leadLayers(strict);
         if (layers[strict][k]) return layers[strict][k];
         const codes = [];
         if (fixed) {
@@ -293,7 +317,7 @@
       // 單字名：雙字名全部用完才輪到。鎖定字時只有那個字本身（固定在末字時沒有）。
       function singles() {
         return chars.map((ch, i) => i * n + i)
-          .filter((code, i) => (!scheme || isScheme[i]) && (fixed ? i === fixedAt && NG.charsMatchGivenLock(locks, [fixed]) : true));
+          .filter((code, i) => (!useLead || isLead[i]) && (fixed ? i === fixedAt && NG.charsMatchGivenLock(locks, [fixed]) : true));
       }
 
       const charsOf = (code) => Array.from(new Set([Math.floor(code / n), code % n]), (i) => chars[i]);
@@ -318,7 +342,7 @@
       const firstLayers = (depth, strict) => layerScores.slice(0, depth).map((s, k) => layer(k, strict));
 
       // 加權抽一個：權重＝兩字常用度相乘 × 兩字的情感取向倍率，字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
-      // 選了精明權謀時，混搭與兩字都是權謀字各自的總權重先調成 SCHEME_SHARE 的比例；其中一種沒有了就全部由另一種出。
+      // 有主氣質時，混搭與兩字都是主氣質的字各自的總權重先調成 LEAD_SHARE 的比例；其中一種沒有了就全部由另一種出。
       function draw(codes, distinct) {
         const weight = new Float64Array(n);
         for (let i = 0; i < n; i++) {
@@ -332,14 +356,14 @@
           return weight[i] * weight[code - i * n];
         };
         let weightOf = rawWeight;
-        if (scheme) {
-          const kindOf = (code) => (isScheme[(code / n) | 0] && isScheme[code % n] ? "both" : "mixed");
+        if (useLead) {
+          const kindOf = (code) => (isLead[(code / n) | 0] && isLead[code % n] ? "both" : "mixed");
           const sum = { mixed: 0, both: 0 };
           codes.forEach((code) => { sum[kindOf(code)] += rawWeight(code); });
           weightOf = (code) => {
             const w = rawWeight(code);
             const kind = kindOf(code);
-            return w && (w / sum[kind]) * SCHEME_SHARE[kind];
+            return w && (w / sum[kind]) * LEAD_SHARE[kind];
           };
         }
         let total = 0;
@@ -371,16 +395,16 @@
 
       // 起始層數：收滿門檻為止（看過的也算在內，所以同樣條件的候選範圍固定）。
       let firstDepth = 0;
-      for (let count = 0; !scheme && firstDepth < layerScores.length && count < (fixed ? MIN_PARTNERS : MIN_CANDIDATES); firstDepth++) {
+      for (let count = 0; !useLead && firstDepth < layerScores.length && count < (fixed ? MIN_PARTNERS : MIN_CANDIDATES); firstDepth++) {
         const codes = layer(firstDepth, true);
         count += fixed ? new Set(codes.map(partnerOf)).size : codes.length;
       }
 
       // 抽不滿時依序放寬：同一批可以重複用字 → 不限常用度與同音 → 再收下一層 → 單字名。
       // （次數減半只影響機率、不會擋掉任何組合，所以不必另外放寬。）
-      // 選了精明權謀時不收滿門檻，一層一層抽：先用涵蓋最多的，為了不重複用字才往下一層找；全部的層都湊不滿才照同樣的順序放寬。
+      // 有主氣質時不收滿門檻，一層一層抽：先用涵蓋最多的，為了不重複用字才往下一層找；全部的層都湊不滿才照同樣的順序放寬。
       function fillWithRelaxing() {
-        if (scheme) {
+        if (useLead) {
           [[true, true], [true, false], [false, false]].forEach(([strict, distinct]) => {
             for (let k = 0; k <= others.length && chosen.length < BATCH_SIZE; k++) fill(unseen([layer(k, strict)]), distinct);
           });
