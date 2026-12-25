@@ -28,13 +28,14 @@
 
   2026-11 第二十一輪：西方奇幻／日系輕小說新增各自的姓氏庫（novel-fantasy.json／novel-japanese.json 的
   surnames 陣列），「隨機」模式改成可以選這兩類、從各自的姓氏庫抽姓，依文化慣例組合：日系「姓 名」、
-  西幻「名 姓」（見 finalizeCandidate）。科幻不加姓氏庫（人類角色本來就是完整中文姓名、AI 是代號），
-  「隨機」下維持停用；「複姓」是中文姓氏概念，三類都維持停用。判斷理由見 NOTES.md 第二十七節。
+  西幻「名 姓」（見 finalizeCandidate）。「複姓」是中文姓氏概念，這兩類停用。判斷理由見 NOTES.md 第二十七節。
 
-  2026-11 第二十二輪：上一段科幻的處理已改。novel-scifi.json 的人類條目拆成 surname＋given 兩個欄位，
-  科幻改跟漢字類共用中文姓氏池（CHINESE_SURNAME_STYLES），隨機／複姓／自訂輸入／不需要四種模式都能選；
-  AI/仿生人代號條目（只有 name 欄位）任何模式都不加姓（isSplitHumanEntry／candidateTakesSurname）。
-  見 NOTES.md 第二十八節。
+  2026-11 第二十二輪：科幻跟漢字類共用中文姓氏池（CHINESE_SURNAME_STYLES），隨機／複姓／自訂輸入／不需要
+  四種模式都能選，見 NOTES.md 第二十八節。
+
+  2026-12：novel-scifi.json 每筆用 kind 分成 person 人名（given，只有名）、code 代號、alien 外星名（name）。
+  表單多一個只在科幻出現的「名字類型」；只有人名會加姓（candidateTakesSurname）。
+  抽法改成 SCIFI-CORE（最符合條件的先出完），不再和西方奇幻／日系輕小說共用分數前 30% 的抽法。
 */
 
 (function () {
@@ -51,30 +52,18 @@
   const HANZI_STYLES = ["gufeng", "modern", "campus", "mystery"];
   const POOL_STYLES = ["fantasy", "japanese", "scifi"];
   // 有自己姓氏庫（資料檔 surnames 陣列）的音譯/日系分類，「隨機」模式從這裡抽姓（第二十一輪，見 NOTES.md 第二十七節）。
-  // 科幻刻意不在內：novel-scifi.json 的人類角色本來就是含姓的完整中文姓名（沈知微、顧星遙），
-  // AI/仿生人是代號（凱－零七），兩種都不該再加姓。（第二十二輪起此理由已過時，見下方 CHINESE_SURNAME_STYLES。）
+  // 科幻不在內：人名用的是中文姓氏，沒有自己的姓氏庫，見下方 CHINESE_SURNAME_STYLES。
   const SURNAME_POOL_STYLES = ["fantasy", "japanese"];
-  // 第二十二輪（NOTES.md 第二十八節）：科幻人類角色拆成 surname＋given 後，姓氏改跟漢字類共用中文姓氏池
-  // （隨機抽 COMMON_SURNAMES＋25% 複姓、複姓模式抽 COMPOUND_SURNAMES）。上面 SURNAME_POOL_STYLES 註解裡
-  // 「科幻不該再加姓」的前提已不成立，但科幻仍不在 SURNAME_POOL_STYLES 內，因為它用的是中文姓氏、沒有自己的姓氏庫。
-  // AI/仿生人代號條目（沒有 given 欄位）不論哪種模式都不加姓，見 candidateTakesSurname。
+  // 科幻的人名跟漢字類共用中文姓氏池（隨機抽 COMMON_SURNAMES＋25% 複姓、複姓模式抽 COMPOUND_SURNAMES）。
   const CHINESE_SURNAME_STYLES = HANZI_STYLES.concat(["scifi"]);
 
-  // 科幻人類條目：有 given 欄位（姓名分開存）；代號條目只有 name、整串不可拆。
-  function isSplitHumanEntry(entry) {
-    return typeof entry.given === "string";
-  }
-
-  // 這張候選卡會不會套用姓氏：漢字類一定會；西方奇幻／日系輕小說的整筆名字都會；
-  // 科幻只有人類條目會，代號條目永遠不加姓（不論隨機/複姓/自訂輸入）。
+  // 這張候選卡會不會套用姓氏：科幻只有人名會，代號與外星名不論哪種姓氏模式都不加姓；其他分類都會。
   function candidateTakesSurname(c) {
-    if (c.kind === "hanzi") return true;
-    if (state.style === "scifi") return isSplitHumanEntry(c.entry);
-    return true;
+    return state.style !== "scifi" || c.entry.kind === "person";
   }
 
   // 各姓氏模式下第 2 頁要停用的分類：隨機不停用任何分類（第二十二輪起科幻也開放）；
-  // 複姓是中文姓氏概念，停用西方奇幻／日系輕小說（科幻人類角色是中文姓名，第二十二輪起開放）。
+  // 複姓是中文姓氏概念，停用西方奇幻／日系輕小說（科幻的人名是中文姓名，可以用）。
   function disabledStylesFor(mode) {
     if (mode === "compound") return POOL_STYLES.filter((s) => !CHINESE_SURNAME_STYLES.includes(s));
     return [];
@@ -91,7 +80,7 @@
   // 渲染按鈕、切換分類保留/靜默取消選取時都要看這個值。
   const QUALITIES = [
     { id: "noble_elegant", byStyle: { gufeng: "皇室貴族", modern: "豪門世家", campus: "校園風雲", fantasy: "貴族血統", japanese: "偶像光環", scifi: "上流菁英", mystery: null } },
-    { id: "folk_grassroots", byStyle: { gufeng: "市井百姓", modern: "市井日常", campus: "平凡日常", fantasy: "平民出身", japanese: "社畜日常", scifi: "底層日常", mystery: "市井日常" } },
+    { id: "folk_grassroots", byStyle: { gufeng: "市井百姓", modern: "市井日常", campus: "平凡日常", fantasy: "平民出身", japanese: "社畜日常", scifi: "平民日常", mystery: "市井日常" } },
     { id: "fierce_bold", byStyle: { gufeng: "江湖俠客", modern: "江湖狠角色", campus: "熱血陽光", fantasy: "騎士豪氣", japanese: "熱血硬派", scifi: "戰鬥豪氣", mystery: "強悍幹練" } },
     { id: "cunning_scheming", byStyle: { gufeng: "官場謀略", modern: "心機算計", campus: "心機小聰明", fantasy: "宮廷心機", japanese: "腹黑心機", scifi: "權謀心計", mystery: "幕後黑手" } },
     { id: "scholarly", byStyle: { gufeng: "書香文人", modern: "溫文書卷", campus: "文靜書卷", fantasy: "學者風範", japanese: "文藝青年", scifi: null, mystery: null } },
@@ -152,7 +141,7 @@
   // 但單一漢字的字義（如「智」「勇」）跟「言情/耽美/百合」這種關係類型之間沒有可查證的語意關聯，
   // 勉強做親和度對應表會流於臆測，因此改用「候選的性別跟情感取向的性別傾向」做加分，
   // 而非對每個字/名字做情感取向語意標註。言情不分性別，一律給同樣的小幅加分（等同不影響排序）。
-  // 音譯姓名庫直接把這個分數加進排序；漢字類改成影響抽中的機率，見 orientationOdds。
+  // 西方奇幻／日系輕小說直接把這個分數加進排序；漢字類與科幻改成影響抽中的機率，見 orientationOdds。
   function orientationScore(orientation, candidateGender) {
     if (orientation === "yanqing") return 1;
     const favored = { danmei: "male", baihe: "female" }[orientation];
@@ -177,7 +166,7 @@
         cond.personalities.filter((p) => (info.personalityTags || []).includes(p)).length;
     }
 
-    // 情感取向只影響抽中的機率：加 2 分的 ×3、加 1 分的不變、不加分的 ×1/3。言情每個字都加 1 分，等於不影響。
+    // 情感取向只影響抽中的機率（科幻用相同的倍率，見 SCIFI-CORE）：加 2 分的 ×3、加 1 分的不變、不加分的 ×1/3。言情每個字都加 1 分，等於不影響。
     function orientationOdds(ch, cond) {
       return cond.orientation ? Math.pow(3, orientationScore(cond.orientation, charInfo(ch).gender) - 1) : 1;
     }
@@ -347,7 +336,85 @@
   }
   // ===== NOVEL-CORE:END
 
+  // ===== SCIFI-CORE:START（科幻的抽名字邏輯，不碰網頁；scripts/test_novel_name.js 會抽出這一段直接執行）
+  // 需要和 NOVEL-CORE 一起執行：共用 BATCH_SIZE 與 orientationScore。
+  // names：novel-scifi.json 的 names。cond：state 加上 excludeChars，nameKind 是 ""（都可以）／person／code／alien。
+  const SCIFI_KIND_WEIGHTS = { person: 70, code: 17, alien: 13 }; // 選「都可以」時，同一層裡每個位置先照這個比例決定類型
+
+  // 顯示用的名字，不含姓。
+  function scifiNameOf(entry) {
+    return entry.kind === "person" ? entry.given : entry.name;
+  }
+
+  function createScifiCore(names) {
+    // 名字類型、性別、特殊需求的排除字都是硬性條件。選男或女時用該性別加中性，不限性別用全部。
+    function candidatePool(cond) {
+      return names.filter((e) => (!cond.nameKind || e.kind === cond.nameKind) &&
+        (cond.gender === "unisex" || e.gender === cond.gender || e.gender === "neutral") &&
+        !cond.excludeChars.some((ch) => scifiNameOf(e).includes(ch)));
+    }
+
+    // 符合數：命中幾個選了的氣質與性格。
+    function fitScore(entry, cond) {
+      return cond.qualities.filter((q) => entry.qualityTags.includes(q)).length +
+        cond.personalities.filter((p) => entry.personalities.includes(p)).length;
+    }
+
+    function pickOne(list, weightOf) {
+      let left = list.reduce((sum, x) => sum + weightOf(x), 0) * Math.random();
+      return list.find((x) => (left -= weightOf(x)) < 0) || list[list.length - 1];
+    }
+
+    // 抽一批，回傳 { chosen: [entry], exhausted }，並把抽到的名字記進 seen（Set，存 keyOf 的結果）。
+    function pickNames(cond, seen, keyOf) {
+      const layers = []; // 符合數由高往低，每層是一組名字
+      candidatePool(cond).forEach((e) => {
+        const fit = fitScore(e, cond);
+        (layers[fit] = layers[fit] || []).push(e);
+      });
+      const sorted = layers.filter(Boolean).reverse();
+      const chosen = [];
+      const hanziOf = (e) => scifiNameOf(e).match(/\p{Script=Han}/gu) || [];
+      const oddsOf = (e) => (cond.orientation ? Math.pow(3, orientationScore(cond.orientation, e.gender) - 1) : 1);
+
+      // 先決定類型，再從該類型抽名字。已經沒有名字的類型不參加，機率由其他類型依比例分掉。
+      function fill(candidates, distinct) {
+        while (chosen.length < BATCH_SIZE) {
+          const used = new Set(distinct ? chosen.flatMap(hanziOf) : []);
+          const rest = candidates.filter((e) => !chosen.includes(e) && !hanziOf(e).some((ch) => used.has(ch)));
+          if (rest.length === 0) return;
+          const kind = pickOne(Array.from(new Set(rest.map((e) => e.kind))), (k) => SCIFI_KIND_WEIGHTS[k]);
+          chosen.push(pickOne(rest.filter((e) => e.kind === kind), oddsOf));
+        }
+      }
+
+      // 一層一層抽：這一層沒看過的全部用上還不滿一批，才由下一層補。
+      // 不共用漢字與類型比例都只在同一層裡適用，不會為了它們改抽較不符合的名字。
+      function fillWithRelaxing() {
+        sorted.forEach((layer) => {
+          const unseen = layer.filter((e) => !seen.has(keyOf(e)));
+          fill(unseen, true);
+          fill(unseen, false);
+        });
+      }
+
+      fillWithRelaxing();
+      const exhausted = chosen.length < BATCH_SIZE;
+      if (exhausted) {
+        // 沒看過的全部用完：清掉已看過紀錄重新起算一輪，不足的從看過的補。
+        seen.clear();
+        fillWithRelaxing();
+      }
+      chosen.forEach((e) => seen.add(keyOf(e)));
+      return { chosen, exhausted };
+    }
+
+    return { candidatePool, fitScore, pickNames };
+  }
+  // ===== SCIFI-CORE:END
+
   let core = null; // createNovelCore 的結果，字庫載入後才有
+  let scifiCore = null; // createScifiCore 的結果，同上
   const extraByStyle = {}; // gufeng / modern / campus / mystery -> {identities（保留供內容參考，表單/評分已不讀取）, personalities}
   const namePoolByStyle = {}; // fantasy / japanese / scifi -> {identities（同上，保留參考）, names}
 
@@ -356,6 +423,7 @@
     surnameMode: "random", // 姓氏顯示規則：random／compound／custom／none，compound 是新增的第四種模式（固定從複姓池抽，見 NOTES.md）
     surnameCustom: "",
     style: "",
+    nameKind: "", // 名字類型（只有科幻有）：空字串＝都可以，person 人名／code 代號／alien 外星名
     orientation: "", // 情感取向（選填，單選）：言情/耽美/百合，獨立於小說分類之外，見 NOTES.md
     qualities: [], // 角色氣質：可複選（第五輪改版，見 NOTES.md），存的是氣質代碼，不是顯示文字
     personalities: [],
@@ -396,6 +464,7 @@
       fetch("../data/novel-scifi.json", { cache: "no-store" }).then((r) => r.json()),
     ]);
     core = createNovelCore(cb, NG);
+    scifiCore = createScifiCore(scifi.names);
     extraByStyle.gufeng = gufeng;
     extraByStyle.modern = modern;
     extraByStyle.campus = campus;
@@ -406,6 +475,7 @@
 
     bindSingleSelect("gender", (v) => { state.gender = v; });
     bindSingleSelect("style", onStyleChange);
+    bindSingleSelect("nameKind", (v) => { state.nameKind = v; });
     bindSingleSelect("orientation", (v) => { state.orientation = v; });
 
     bindSingleSelect("surnameMode", (v) => {
@@ -490,7 +560,7 @@
       if (saved[k] === undefined) return;
       state[k] = Array.isArray(state[k]) ? (Array.isArray(saved[k]) ? saved[k].slice() : []) : saved[k];
     });
-    ["gender", "surnameMode", "style", "orientation"].forEach((field) => {
+    ["gender", "surnameMode", "style", "nameKind", "orientation"].forEach((field) => {
       const row = document.querySelector('.option-row[data-field="' + field + '"]');
       if (!row) return;
       row.querySelectorAll(".option-btn").forEach((b) => b.classList.toggle("active", b.dataset.value === String(state[field])));
@@ -498,6 +568,7 @@
     $("#novel-surname-custom").value = state.surnameCustom || "";
     $("#novel-surname-custom").hidden = state.surnameMode !== "custom";
     $("#special-request").value = state.specialRequest || "";
+    updateNameKindRow();
     renderQualityRow();
     $all("#personality-row .option-btn").forEach((b) => b.classList.toggle("active", state.personalities.includes(b.dataset.value)));
     updateSurnameRandomHint();
@@ -562,26 +633,26 @@
     // （modern）切到校園青春會變成「熱血陽光」，兩者氣質完全不同調，保留選取反而是誤導使用者
     // 以為換了分類還選的是同一種方向；改分類時全部清空、要求重選，比較不會讓使用者誤會。
     state.qualities = [];
+    updateNameKindRow();
     renderQualityRow();
     updateSpecialRequestHint();
     updateSurnameRandomHint();
     refreshStepErrorIfShown();
   }
 
-  // 複姓／單姓隨機池只對 HANZI_STYLES 合理（中文姓氏語境），西方奇幻／日系輕小說／科幻三類
-  // 本身是音譯或日系姓名庫，隨機/複姓模式下套用中文姓氏會破壞語境，所以這三類在這兩個模式下
-  // 不加姓氏（等同「不需要」）。2026-11 第十七輪起，這三個分類在第 2 頁會直接停用（見下方
-  // updateStyleAvailability），這裡的提示文字從「已經選了卻沒套用姓氏，說明為什麼」改成
-  // 「提前告知選了這個模式、下一頁這三類會不能選」，不再需要等 state.style 已經是這三類之一
-  // 才顯示，只要姓氏模式是隨機/複姓就先講清楚。此函式同時被「切換小說分類」與「切換姓氏模式」
-  // 呼叫，因為姓氏欄位在表單第 1 頁、小說分類在第 2 頁，兩者任一變動都可能需要更新提示狀態。
-  // （第二十一輪更新：上面「三類在隨機模式不加姓」已不成立，西方奇幻／日系輕小說改抽自己的姓氏庫，
-  // 只剩科幻在隨機模式停用，見 SURNAME_POOL_STYLES。）
-  // 第二十一輪起西方奇幻／日系輕小說在「隨機」模式有自己的姓氏庫，提示文字改成依模式切換兩種說法
-  // （隨機只停用科幻、複姓停用三類），文字放在這裡而不是寫死在 HTML，避免兩個模式共用一句話講不清楚。
+  // 「名字類型」只在科幻出現；換成其他分類就收起並回到「都可以」。
+  function updateNameKindRow() {
+    if (state.style !== "scifi") state.nameKind = "";
+    $("#name-kind-group").hidden = state.style !== "scifi";
+    syncOptionRows(["nameKind"]);
+  }
+
+  // 姓氏模式的說明：隨機模式講每個分類各用哪一套姓氏庫，複姓模式講哪些分類下一頁會停用
+  // （見 disabledStylesFor）。文字放在這裡而不是寫死在 HTML，避免兩個模式共用一句話講不清楚。
+  // 姓氏欄位在表單第 1 頁、小說分類在第 2 頁，兩者任一變動都會呼叫 updateSurnameRandomHint 更新提示。
   const SURNAME_MODE_HINTS = {
-    random: "隨機姓氏會依小說分類換一套姓氏庫：古風武俠／現代都市／校園青春／懸疑驚悚／科幻抽中文姓氏，日系輕小說抽日本姓氏（如佐藤 美咲），西方奇幻抽西式家族姓氏（如 Elowen Blackwood）。科幻的 AI／仿生人角色是代號（如凱－零七），不論選哪種姓氏模式都不加姓。",
-    compound: "複姓是中文姓氏才有的概念，只套用在古風武俠／現代都市／校園青春／懸疑驚悚／科幻（科幻的 AI／仿生人代號不加姓），選「複姓」時下一頁西方奇幻／日系輕小說會停用無法點選，想要這兩類請改選「隨機」「自訂輸入」或「不需要」。",
+    random: "隨機姓氏會依小說分類換一套姓氏庫：古風武俠／現代都市／校園青春／懸疑驚悚／科幻抽中文姓氏，日系輕小說抽日本姓氏（如佐藤 美咲），西方奇幻抽西式家族姓氏（如 Elowen Blackwood）。科幻的代號（如凱－零七）和外星名不加姓。",
+    compound: "複姓是中文姓氏才有的概念，只套用在古風武俠／現代都市／校園青春／懸疑驚悚／科幻（科幻的代號和外星名不加姓），選「複姓」時下一頁西方奇幻／日系輕小說會停用無法點選，想要這兩類請改選「隨機」「自訂輸入」或「不需要」。",
   };
 
   function updateSurnameRandomHint() {
@@ -592,20 +663,16 @@
       hint.hidden = !isRandomOrCompound;
       if (isRandomOrCompound) hint.textContent = SURNAME_MODE_HINTS[state.surnameMode];
     }
-    // 複姓說明只在「複姓」模式、且小說分類真的會套用姓氏（HANZI_STYLES）時顯示；
-    // POOL_STYLES 已經由上面那句提示涵蓋，兩句同時顯示會互相矛盾。
+    // 複姓說明只在「複姓」模式、且小說分類用中文姓氏（CHINESE_SURNAME_STYLES）時顯示；
+    // 西方奇幻／日系輕小說已經由上面那句提示涵蓋，兩句同時顯示會互相矛盾。
     if (compoundHint) compoundHint.hidden = !(state.surnameMode === "compound" && CHINESE_SURNAME_STYLES.includes(state.style));
   }
 
-  // 「隨機」「複姓」兩個模式對 POOL_STYLES（西方奇幻／日系輕小說／科幻）完全沒有效果（見
-  // pickSurname），讓這三個分類還能被點選、點了卻完全沒套用姓氏，容易讓人以為功能壞掉，所以
-  // 兩個模式都直接停用這三個分類的按鈕，不是只顯示提示文字。2026-11 第十七輪原本只對「複姓」
-  // 做這件事（使用者當時只回報複姓的情境），後來使用者確認「隨機」也要比照辦理，才擴大成
-  // 兩個模式一起停用，見 NOTES.md。
+  // 「複姓」對西方奇幻／日系輕小說沒有效果，讓這兩類還能點選、點了卻沒套用姓氏，容易讓人以為功能壞掉，
+  // 所以直接停用按鈕，不是只顯示提示文字。停用範圍由 disabledStylesFor 依模式決定。
   function updateStyleAvailability() {
     const row = document.querySelector('.option-row[data-field="style"]');
     if (!row) return;
-    // 第二十一輪：停用範圍改由 disabledStylesFor 依模式決定（隨機只停用科幻、複姓停用三類）。
     const disabledStyles = disabledStylesFor(state.surnameMode);
     let activeCleared = false;
     row.querySelectorAll(".option-btn").forEach((btn) => {
@@ -617,10 +684,10 @@
     });
     if (activeCleared) {
       state.style = "";
+      updateNameKindRow();
       renderQualityRow();
       updateSpecialRequestHint();
       updateSurnameRandomHint();
-      // 第二十二輪起只有「複姓」會停用分類（西方奇幻／日系輕小說），隨機不再停用科幻。
       NG.toast("「複姓」不支援西方奇幻／日系輕小說這兩類，已清空小說分類，請重新選擇");
     }
   }
@@ -629,7 +696,7 @@
   // （見資料檔 novel-fantasy.json），打中文字完全不會命中、也不會有任何提示（既有 bug，
   // 見設計文件第十三節 C 組第 5 項、NOTES.md）。日系輕小說／科幻的候選本身是中文/漢字
   // （novel-japanese.json 的 name 欄位是漢字、reading 才是羅馬拼音；novel-scifi.json
-  // 全部是中文姓名），排除邏輯對這兩個分類原本就有效，不受這個限制，不需要加提示。
+  // 全部是中文），排除邏輯對這兩個分類原本就有效，不受這個限制，不需要加提示。
   // 修法選「加提示讓使用者知道限制」而非「改比對英文字母片段」：使用者輸入特殊需求
   // 時打的通常是中文描述（例如「避免出現智這個字」），就算讓程式額外比對輸入裡的英文字母
   // 片段，也只能處理使用者剛好打了英文單字這種罕見情境，解不了真正常見的情境（打中文），
@@ -834,7 +901,7 @@
   // 第三十八節：「清空重填」，第四十二節拆成「全部清空」（resetForm，範圍與確認門檻不變）＋
   // 「清除此頁」（clearCurrentStep，只清目前這一頁、結果與另一頁都保留），做法同 baby-name.js。
   // 頁面分組依 HTML 的 #step-1／#step-2：第 1 頁＝性別／姓氏模式／自訂姓氏；
-  // 第 2 頁＝小說分類／情感取向／角色氣質／性格標籤／特殊需求。
+  // 第 2 頁＝小說分類／名字類型（科幻）／情感取向／角色氣質／性格標籤／特殊需求。
   // 跨頁連動只有一條：第 1 頁「複姓」會停用第 2 頁的西方奇幻／日系輕小說（updateStyleAvailability）。
   // 清第 1 頁＝姓氏模式回到「隨機」，只會把停用的分類重新開放，不會清掉第 2 頁已選的分類；
   // 清第 2 頁不碰姓氏模式，停用狀態維持原樣（所以這裡不像 resetForm 先把 disabled 全部打開）。
@@ -894,6 +961,7 @@
     state.personalities = [];
     state.specialRequest = "";
     syncOptionRows(["style", "orientation"]);
+    updateNameKindRow();
     $("#special-request").value = "";
     renderQualityRow();
     renderPersonalityRow();
@@ -959,8 +1027,8 @@
     const hasOwnSurnamePool = SURNAME_POOL_STYLES.includes(state.style);
     // 隨機：漢字類抽中文姓氏池，西方奇幻／日系輕小說抽各自資料檔的姓氏庫（第二十一輪）。
     // 複姓：只對中文姓氏分類生效。
-    // 第二十二輪：科幻跟漢字類共用中文姓氏池（CHINESE_SURNAME_STYLES）；整批抽一個姓，代號條目在
-    // finalizeCandidate 不套用（candidateTakesSurname），所以同一批裡人類有姓、代號維持原樣。
+    // 科幻跟漢字類共用中文姓氏池；整批抽一個姓，代號與外星名在 finalizeCandidate 不套用
+    // （candidateTakesSurname），所以同一批裡人名有姓、代號與外星名維持原樣。
     if (state.surnameMode === "random" && hasOwnSurnamePool) {
       if (locks.surname) return locks.surname;
       const pool = namePoolByStyle[state.style].surnames;
@@ -979,7 +1047,7 @@
   // - 西方奇幻／日系輕小說／科幻是整筆姓名庫，名字不是逐字組合出來的，沒有「字位」可鎖，不顯示鎖定按鈕。
   // 第二十一輪：西方奇幻／日系輕小說在「隨機」模式也會抽姓，比照 10.3「隨機姓氏可以鎖」開放只鎖姓氏
   // （名字仍是整筆條目、沒有字位可鎖），所以這兩類在隨機模式下卡片會出現只有「姓「佐藤」」一個選項的鎖定按鈕。
-  // 第二十二輪：科幻人類卡在隨機/複姓模式也會出現只有「姓」一個選項的鎖定按鈕；代號卡沒有套姓，不顯示鎖定按鈕。
+  // 科幻的人名卡在隨機/複姓模式會出現只有「姓」一個選項的鎖定按鈕；代號與外星名沒有套姓，不顯示鎖定按鈕。
   // 第二十三輪：西方奇幻／日系輕小說的名字開放「整個名字」當一個單位鎖（{type:"given_pool", value: entry.name}，
   // 兩份姓名庫內 name 都不重複，可直接當比對值）。比照寶寶取名單字名鎖字：名字固定後，
   // 姓氏隨機時只換姓（第三十五節起一次出 5 張、各配不同姓氏）、姓氏不隨機或已鎖時每批都是同一張（見 isSurnameOnlyVarying／onLocksChanged）。
@@ -1015,10 +1083,9 @@
       locks.given = null;
     }
     const excludeChars = extractExcludeChars(state.specialRequest);
-    // 從本次瀏覽還沒看過的名字裡抽 5 個，池子用完才允許重複。漢字類與音譯姓名庫的抽法不同。
-    const { chosen, exhausted } = HANZI_STYLES.includes(state.style)
-      ? pickHanziNames(excludeChars)
-      : pickPoolNames(excludeChars);
+    // 從本次瀏覽還沒看過的名字裡抽 5 個，池子用完才允許重複。漢字類、科幻、西方奇幻與日系輕小說的抽法不同。
+    const pick = HANZI_STYLES.includes(state.style) ? pickHanziNames : state.style === "scifi" ? pickScifiNames : pickPoolNames;
+    const { chosen, exhausted } = pick(excludeChars);
     // 鎖住整個名字時每次都會窮盡，這句提示會每按一次就跳、像出錯，改由鎖定狀態列說明（同寶寶取名單字名）。
     if (exhausted && !fromForm && !isPoolNameLocked()) {
       NG.toast("符合目前條件的名字都看過一輪了，接下來可能會出現看過的名字");
@@ -1083,7 +1150,14 @@
     };
   }
 
-  // 音譯姓名庫（西方奇幻／日系輕小說／科幻）：整筆姓名依分數排序，從前段抽。
+  // 科幻：抽法見 SCIFI-CORE。
+  function pickScifiNames(excludeChars) {
+    const toCandidate = (entry) => ({ kind: "pool", entry, rawText: scifiNameOf(entry) });
+    const r = scifiCore.pickNames(Object.assign({}, state, { excludeChars }), seenNames, (entry) => "pool:" + scifiNameOf(entry));
+    return { chosen: r.chosen.map(toCandidate), exhausted: r.exhausted };
+  }
+
+  // 西方奇幻／日系輕小說：整筆姓名依分數排序，從前段抽。
   function pickPoolNames(excludeChars) {
     let candidates = generateNamePoolCandidates();
     if (excludeChars.length > 0) {
@@ -1111,14 +1185,10 @@
         if (entry.personalities.includes(pId)) score += 2;
       });
       score += Math.random() * 0.5;
-      // 科幻人類條目（第二十二輪拆成 surname＋given）：rawText 只用名字部分，跟漢字類一致
-      // （「排除已看過」key 與特殊需求排除都不含姓）。同名不同姓的條目（例如江澈／聞澈／蕭澈）
-      // 會共用同一個 key，sampleExcludingSeen 會自動去重，同一批不會出現兩個「陳澈」。
-      const displayName = isSplitHumanEntry(entry) ? entry.given : entry.name;
       return {
         kind: "pool",
         entry,
-        rawText: displayName + (entry.reading || ""),
+        rawText: entry.name + (entry.reading || ""),
         score,
       };
     });
@@ -1164,12 +1234,12 @@
     // - 西方奇幻：「名 姓」，半形空格（Elowen Blackwood），跟原本自訂輸入的語序一致。
     // - 日系輕小說：「姓 名」，半形空格（佐藤 美咲）；原本自訂輸入是中文式緊貼（佐藤美咲），一併改成有空格，
     //   讓隨機與自訂兩種來源的日系姓名長得一樣。讀音同樣依「姓 名」順序組成「Sato Misaki」。
-    // - 科幻（第二十二輪）：人類條目是「姓氏模式給的姓＋given」，中文式緊貼（陳知微）；資料裡原本的
-    //   surname 欄位不顯示，「不需要」時只顯示名字（跟漢字類一致）。代號條目整串照原樣，永遠不加姓。
+    // - 科幻：人名是「姓氏模式給的姓＋名」，中文式緊貼（陳知微），「不需要」時只顯示名字（跟漢字類一致）。
+    //   代號與外星名整串照原樣，永遠不加姓。
     let fullName;
     let reading = entry.reading || "";
     if (state.style === "scifi") {
-      fullName = isSplitHumanEntry(entry) ? (surname || "") + entry.given : entry.name;
+      fullName = (candidateTakesSurname(c) && surname ? surname : "") + scifiNameOf(entry);
     } else if (state.style === "fantasy") {
       fullName = entry.name + (surname ? " " + surname : "");
     } else if (state.style === "japanese") {

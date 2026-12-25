@@ -126,7 +126,7 @@
             <button type="button" class="option-btn" data-value="none">不需要</button>
           </div>
           <input type="text" id="novel-surname-custom" placeholder="輸入姓氏，例如：陳 / Blackwood" maxlength="30" hidden style="margin-top:8px;max-width:260px;">
-          <p class="field-hint" id="novel-surname-random-hint" hidden>隨機姓氏會依小說分類換一套姓氏庫：古風武俠／現代都市／校園青春／懸疑驚悚／科幻抽中文姓氏，日系輕小說抽日本姓氏（如佐藤 美咲），西方奇幻抽西式家族姓氏（如 Elowen Blackwood）。科幻的 AI／仿生人角色是代號（如凱－零七），不論選哪種姓氏模式都不加姓。</p>
+          <p class="field-hint" id="novel-surname-random-hint" hidden>隨機姓氏會依小說分類換一套姓氏庫：古風武俠／現代都市／校園青春／懸疑驚悚／科幻抽中文姓氏，日系輕小說抽日本姓氏（如佐藤 美咲），西方奇幻抽西式家族姓氏（如 Elowen Blackwood）。科幻的代號（如凱－零七）和外星名不加姓。</p>
           <p class="field-hint" id="novel-surname-compound-hint" hidden>「複姓」固定從歐陽、司馬、諸葛這類真實歷史複姓裡抽一個，不是「隨機」模式裡偶爾出現的機率，想要每次都確定是複姓時選這個。</p>
         </div>
 
@@ -146,6 +146,17 @@
             <button type="button" class="option-btn" data-value="mystery">懸疑驚悚</button>
           </div>
           <p class="linked-hint">選好小說分類後，下方角色氣質的說法會跟著更新，可複選。</p>
+        </div>
+
+        <div class="field-group" id="name-kind-group" hidden>
+          <label class="field-label">名字類型</label>
+          <p class="field-hint">代號和外星名不加姓氏。人名適合人類或長得像人的仿生人；代號適合 AI（Artificial Intelligence，人工智慧）、仿生人、實驗體；外星名適合異星種族。</p>
+          <div class="option-row" data-field="nameKind">
+            <button type="button" class="option-btn active" data-value="">都可以</button>
+            <button type="button" class="option-btn" data-value="person">人名</button>
+            <button type="button" class="option-btn" data-value="code">代號</button>
+            <button type="button" class="option-btn" data-value="alien">外星名</button>
+          </div>
         </div>
 
         <div class="field-group">
@@ -261,7 +272,7 @@
     <p>漢字類的結果卡可以鎖字。例如古風武俠選「江湖俠客」加「豪邁」，在某張卡按「鎖定」、選「名字「雲」」，再產生一次，整批都會帶「雲」，像「俠雲」「雲揚」「雲騰」。預設只鎖字、不鎖位置，所以「雲」有時在前、有時在後；要固定位置，再按旁邊出現的「也固定在首字」或「也固定在末字」。「雲」本身沒有標剛猛豪邁的氣質，鎖住之後就看另一個字符不符合，「俠」「揚」「騰」都同時標了這種氣質和豪邁性格。</p>
 
     <h3>姓名庫類：西方奇幻、日系輕小說、科幻</h3>
-    <p>這三類不是逐字組合，而是從整筆的姓名庫裡挑。每一筆名字都掛著角色身分和性格標籤，卡片上分類後面標的，就是這筆名字原本設定的身分。因為是整筆挑，西方奇幻和日系輕小說是鎖整個名字，科幻只能鎖姓氏。</p>
+    <p>這三類不是逐字組合，而是從整筆的姓名庫裡挑。每一筆名字都掛著角色身分和性格標籤，卡片上分類後面標的，就是這筆名字原本設定的身分。因為是整筆挑，西方奇幻和日系輕小說是鎖整個名字，科幻只有人名能鎖姓氏。</p>
 
     <p class="hero-demo-label">西方奇幻｜女、姓氏「隨機」、角色氣質「宮廷心機」、性格「狡黠」</p>
     <div class="candidate-grid">
@@ -292,7 +303,7 @@
         <div class="candidate-tags"><span class="candidate-tag">溫柔</span><span class="candidate-tag">文雅</span><span class="candidate-tag">氣質：理性精密</span></div>
       </div>
     </div>
-    <p>科幻的人類角色把姓和名分開存，畫面上的姓跟著你選的姓氏模式走：「辛夷」在資料裡原本姓沈，隨機模式下換成了「廖」。同一組條件的結果裡，也可能混進 AI（Artificial Intelligence，人工智慧）／仿生人的代號，例如「織－壹」，它的性格同樣標了文雅。</p>
+    <p>科幻可以先選名字類型。「辛夷」是人名，姓氏照第一頁選的方式加，這裡隨機抽到「廖」。代號（例如「織－壹」）和外星名（例如「奧瑟嵐」）不加姓氏。選「都可以」時，三種會混著出。</p>
 
     <p>想從角色設定一路倒推出這些條件，可以看<a href="/articles/novel-naming-stuck-setting-to-name">小說取名卡關時怎麼辦</a>。</p>
 

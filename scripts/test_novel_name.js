@@ -1,9 +1,10 @@
 /*
-  小說取名漢字類（古風武俠、現代都市、校園青春、懸疑驚悚）的抽字測試（2026-12-25）。
+  小說取名漢字類（古風武俠、現代都市、校園青春、懸疑驚悚）與科幻的抽名字測試（2026-12-25）。
   用法（從專案根目錄執行，需要 Node.js，約 1 分鐘內跑完）：
     node scripts/test_novel_name.js          全部通過才會印「全部通過」
     node scripts/test_novel_name.js --show   另外印出每個「性別 × 氣質或性格」連抽 10 次的用字統計
   做法：抽出 js/novel-name.js 的 NOVEL-CORE（不碰網頁）與 js/shared.js 直接執行，寫法同 test_baby_name.js。
+  科幻段在後面，同樣抽出 SCIFI-CORE 執行；外星名還沒有資料時略過，有資料就自動檢查。
   權重、減半、放寬順序這些用自編的小字庫檢查，才算得出確切的預期值；其餘用真的字庫。
   亂數固定種子，每次結果相同。任何一項不符就印「不符：」並以結束碼 1 結束。
 */
@@ -17,11 +18,15 @@ const from = src.indexOf("// ===== NOVEL-CORE:START");
 const to = src.indexOf("// ===== NOVEL-CORE:END");
 if (from < 0 || to < 0) throw new Error("找不到 NOVEL-CORE 標記");
 const createNovelCore = new Function(src.slice(from, to) + "\nreturn createNovelCore;")();
+const scifiEnd = src.indexOf("// ===== SCIFI-CORE:END");
+if (scifiEnd < to) throw new Error("找不到 SCIFI-CORE 標記，或它不在 NOVEL-CORE 後面");
+const createScifiCore = new Function(src.slice(from, scifiEnd) + "\nreturn createScifiCore;")(); // 兩段一起執行，SCIFI-CORE 會用到 NOVEL-CORE 的情感取向分數
 const page = { addEventListener() {} };
 const NG = new Function("window", "document", "localStorage", "sessionStorage", read("js", "shared.js") + "\nreturn NG;")(page, page, {}, {});
 const BASE = JSON.parse(read("data", "chars-base.json"));
 const PERSONALITIES = JSON.parse(read("data", "novel-extra-gufeng.json")).personalities;
 const QUALITIES = Array.from(src.matchAll(/\{ id: "(\w+)", byStyle: \{([^}]+)\}/g), (m) => ({ id: m[1], labels: Array.from(m[2].matchAll(/"([^"]+)"/g), (x) => x[1]) }));
+const SCIFI = JSON.parse(read("data", "novel-scifi.json"));
 const core = createNovelCore(BASE, NG);
 const SHOW = process.argv.includes("--show");
 
@@ -301,6 +306,203 @@ const limitOf = (gender, key) => (key === "" ? [90, 4] : NARROW[gender].includes
   const home = read("index.html").split('<div class="candidate-name">');
   ok(home.length === 2, "首頁示範卡數量", home.length - 1);
   check(home[1], parse(home[1]), "首頁");
+}
+
+// ---------- 科幻 ----------
+{
+  const KINDS = ["person", "code", "alien"];
+  const KIND_LABELS = { 人名: "person", 代號: "code", 外星名: "alien" };
+  const nameOf = (e) => (e.kind === "person" ? e.given : e.name);
+  const list = (r) => r.chosen.map(nameOf);
+  const scond = (o) => cond(Object.assign({ nameKind: "" }, o));
+  const draw = (c, conds, count, seen) => {
+    const s = seen || new Set();
+    return Array.from({ length: count }, () => c.pickNames(conds, s, nameOf));
+  };
+  const hanzi = (e) => Array.from(new Set(nameOf(e).match(/\p{Script=Han}/gu) || []));
+  const shares = (r) => { const all = r.chosen.flatMap(hanzi); return new Set(all).size < all.length; };
+  const fitOf = (e, c) => c.qualities.filter((q) => e.qualityTags.includes(q)).length + c.personalities.filter((p) => e.personalities.includes(p)).length;
+  // 自編資料：count 個名字，漢字各不相同
+  let nextChar = 0x4e00;
+  const make = (count, kind, o) => Array.from({ length: count }, () => {
+    const nm = String.fromCharCode(nextChar++);
+    return Object.assign({ kind, gender: "neutral", qualityTags: [], personalities: [], identities: [] }, kind === "person" ? { given: nm } : { name: nm }, o);
+  });
+  const Q = { qualityTags: ["q"] };
+  const QP = { qualityTags: ["q"], personalities: ["p"] };
+
+  // 應該收進候選的名字：硬性條件篩過，由符合數高的往低排，第一批 5 個會用到的那幾層
+  function expected(entries, c) {
+    const pool = entries.filter((e) => (c.nameKind === "" || e.kind === c.nameKind) && (c.gender === "unisex" || [c.gender, "neutral"].includes(e.gender)) &&
+      c.excludeChars.every((ch) => !nameOf(e).includes(ch)));
+    const fits = pool.map((e) => fitOf(e, c)).sort((a, b) => b - a);
+    const lowest = fits.length ? fits[Math.min(4, fits.length - 1)] : 0;
+    return new Set(pool.filter((e) => fitOf(e, c) >= lowest));
+  }
+
+  const lowestOf = (pool, c) => Math.min(...Array.from(pool, (e) => fitOf(e, c)));
+
+  // 資料格式
+  const sciQualities = Array.from(src.matchAll(/\{ id: "(\w+)", byStyle: \{[^}]*scifi: "/g), (m) => m[1]);
+  same(sciQualities.length, 7, "科幻的氣質要有 7 種");
+  same(new Set(SCIFI.names.map(nameOf)).size, SCIFI.names.length, "科幻資料有重複的名字");
+  SCIFI.names.forEach((e) => {
+    ok(KINDS.includes(e.kind) && !!nameOf(e) && ["male", "female", "neutral"].includes(e.gender) && !("surname" in e) && (e.kind === "person" ? !("name" in e) : !("given" in e)), "科幻資料的 kind、名字欄位或性別不對", e);
+    ok(e.qualityTags.every((q) => sciQualities.includes(q)) && e.personalities.every((p) => PERSONALITIES.some((x) => x.id === p)), "科幻資料有頁面選不到的氣質或性格", e);
+    ok(e.identities.length > 0 && e.identities.every((i) => SCIFI.identities.some((x) => x.id === i)), "科幻資料的身分沒有對應的顯示文字", e);
+  });
+
+  // 名字類型與性別
+  {
+    const data = KINDS.flatMap((k) => ["male", "female", "neutral"].flatMap((gender) => make(6, k, { gender })));
+    const c = createScifiCore(data);
+    ["", ...KINDS].forEach((nameKind) => ["unisex", "male", "female"].forEach((gender) => {
+      const got = draw(c, scond({ nameKind, gender }), 2).flatMap((r) => r.chosen);
+      const fromAll = draw(c, scond({ nameKind, gender }), 60, { has: () => false, add() {}, clear() {} }).flatMap((r) => r.chosen);
+      ok(got.length === 10 && got.concat(fromAll).every((e) => nameKind === "" || e.kind === nameKind), "科幻：名字類型不符", [nameKind, gender]);
+      ok(got.concat(fromAll).every((e) => gender === "unisex" || [gender, "neutral"].includes(e.gender)), "科幻：性別不符", [nameKind, gender]);
+      same(new Set(fromAll.map((e) => e.gender)).size, gender === "unisex" ? 3 : 2, "科幻：男或女要加中性，不限要三種都有");
+    }));
+  }
+
+  // 分層：符合數高的先出完，不夠一批才由下一層補；同一層裡才看類型比例與共用漢字
+  {
+    const c = scond({ qualities: ["q"], personalities: ["p"] });
+    const run = (data, count) => draw(createScifiCore(data), c, count).map((r) => r.chosen.map((e) => fitOf(e, c)).join(""));
+    for (let i = 0; i < 40; i++) {
+      same(run([...make(30, "person"), ...make(6, "person", Q), ...make(7, "person", QP)], 3), ["22222", "22111", "11100"], "科幻：上一層剩 2 個時下一批要含這 2 個，其餘由下一層補");
+      same(run([...make(30, "person"), ...make(3, "person", QP)], 2), ["22200", "00000"], "科幻：完全符合的不到 5 個時要全部出現在第一批");
+      same(run([...make(30, "person"), ...make(30, "person", Q), ...make(1, "alien", QP), ...make(7, "code", QP)], 2), ["22222", "22211"], "科幻：類型比例不能讓完全符合的被取代");
+      const shared = ["甲－零", "乙－零", "丙－零", "丁－零", "戊－零"].map((name) => ({ kind: "code", name, gender: "neutral", identities: [], ...QP }));
+      same(run([...make(30, "person", Q), ...shared], 1), ["22222"], "科幻：完全符合的正好 5 個時，共用漢字也要全部出現在第一批");
+    }
+    const all = draw(createScifiCore([...make(30, "person"), ...make(20, "person", QP)]), scond({}), 40, { has: () => false, add() {}, clear() {} }).flatMap((r) => r.chosen);
+    same(new Set(all.map((e) => fitOf(e, c))).size, 2, "科幻：沒選氣質與性格時全部都是候選");
+  }
+
+  // 三類比例：依類型決定，不受各類筆數與符合條件的筆數影響；某類沒有名字時由其他類補
+  {
+    const ratio = (data, conds) => {
+      const c = createScifiCore(data);
+      const n = { person: 0, code: 0, alien: 0 };
+      for (let i = 0; i < 4000; i++) draw(c, conds, 1)[0].chosen.forEach((e) => { n[e.kind] += 1 / 20000; });
+      return n;
+    };
+    let n = ratio([...make(20, "person"), ...make(60, "code"), ...make(20, "alien")], scond({}));
+    near(n.person, 0.7, "科幻：人名要占 70%"); near(n.code, 0.17, "科幻：代號要占 17%"); near(n.alien, 0.13, "科幻：外星名要占 13%");
+    n = ratio([...make(20, "person"), ...make(60, "code")], scond({}));
+    near(n.person, 70 / 87, "科幻：沒有外星名時由其他類依比例補"); near(n.code, 17 / 87, "科幻：沒有外星名時由其他類依比例補");
+    n = ratio([...make(40, "person"), ...make(20, "code", Q)], scond({ qualities: ["q"] }));
+    same(Math.round(n.code * 1000), 1000, "科幻：完全符合的優先，不為了比例去抽不符合的類型");
+  }
+
+  // 情感取向：和漢字類相同的倍率，只影響機率
+  {
+    const c = createScifiCore([...make(1, "person", { gender: "male" }), ...make(1, "person"), ...make(1, "person", { gender: "female" })]);
+    const first = (orientation) => {
+      const n = { male: 0, neutral: 0, female: 0 };
+      for (let i = 0; i < 6000; i++) n[draw(c, scond({ orientation }), 1)[0].chosen[0].gender] += 1 / 6000;
+      return n;
+    };
+    [["danmei", 9, 3, 1], ["baihe", 1, 3, 9], ["yanqing", 1, 1, 1], ["", 1, 1, 1]].forEach(([o, m, x, f]) => {
+      const n = first(o);
+      const sum = m + x + f;
+      near(n.male, m / sum, "科幻：情感取向倍率 " + o); near(n.neutral, x / sum, "科幻：情感取向倍率 " + o); near(n.female, f / sum, "科幻：情感取向倍率 " + o);
+    });
+  }
+
+  // 同一批不共用漢字（連字號、英數不算），湊不滿才放寬
+  {
+    const code = (name) => ({ kind: "code", name, gender: "neutral", qualityTags: [], personalities: [], identities: [] });
+    const c = createScifiCore(["0X－甲", "0X－乙", "0X－丙", "0X－丁", "0X－戊", "甲－己"].map(code));
+    const tight = createScifiCore(["甲－零", "乙－零", "丙－零", "丁－壹", "戊－壹", "己－壹"].map(code));
+    for (let i = 0; i < 60; i++) {
+      ok(!shares(draw(c, scond({}), 1)[0]), "科幻：還湊得滿時不能共用漢字");
+      const r = draw(tight, scond({}), 1)[0];
+      ok(r.chosen.length === 5 && !r.exhausted && !shares({ chosen: r.chosen.slice(0, 2) }), "科幻：湊不滿才放寬共用漢字", list(r));
+    }
+  }
+
+  // 不重複、看完一輪、不到 5 個
+  {
+    const c = createScifiCore(make(12, "person"));
+    const seen = new Set();
+    const r = draw(c, scond({}), 3, seen);
+    const two = r.slice(0, 2).flatMap(list);
+    ok(new Set(two).size === 10 && !r[0].exhausted && !r[1].exhausted, "科幻：看過的名字又出現", two);
+    ok(r[2].exhausted && new Set(list(r[2])).size === 5 && list(r[2]).slice(0, 2).every((x) => !two.includes(x)), "科幻：看完一輪要回報，先給剩下沒看過的，再從看過的補滿", list(r[2]));
+    same(Array.from(seen).sort(), list(r[2]).sort(), "科幻：看完一輪後要重新起算");
+    const few = draw(createScifiCore(make(3, "person")), scond({}), 1)[0];
+    ok(few.chosen.length === 3 && few.exhausted, "科幻：真的不到 5 個時有幾個給幾個", list(few));
+    same(draw(createScifiCore([]), scond({}), 1)[0].chosen, [], "科幻：沒有候選時不能出錯");
+  }
+
+  // 真的資料：每種類型 × 性別 × 單一氣質或性格都抽得滿 5 個，而且都在應收的候選裡
+  const sci = createScifiCore(SCIFI.names);
+  const kinds = KINDS.filter((k) => SCIFI.names.some((e) => e.kind === k));
+  if (!kinds.includes("alien")) console.log("外星名目前沒有資料，略過真資料的外星名檢查");
+  ["", ...kinds].forEach((nameKind) => ["male", "female", "unisex"].forEach((gender) => {
+    [[[], []], ...sciQualities.map((q) => [[q], []]), ...PERSONALITIES.map((p) => [[], [p.id]])].forEach(([qualities, personalities]) => {
+      const c = scond({ nameKind, gender, qualities, personalities });
+      const where = [nameKind || "都可以"].concat(label(c)).join(" ");
+      const pool = expected(SCIFI.names, c);
+      for (let i = 0; i < 10; i++) {
+        const r = draw(sci, c, 1)[0];
+        ok(new Set(list(r)).size === 5 && !r.exhausted, "科幻：抽不滿 5 個", [where, list(r)]);
+        ok(r.chosen.every((e) => pool.has(e)) && Array.from(pool).every((e) => fitOf(e, c) === lowestOf(pool, c) || r.chosen.includes(e)), "科幻：第一批不是最符合條件的名字", [where, list(r)]);
+        if (nameKind !== "code" && pool.size >= 40 && qualities.length + personalities.length === 0) ok(!shares(r), "科幻：同一批共用漢字", [where, list(r)]);
+      }
+    });
+    // 排除字
+    const c = scond({ nameKind, gender });
+    const excludeChars = hanzi(draw(sci, c, 1)[0].chosen[0]).concat("乂");
+    ok(draw(sci, Object.assign(c, { excludeChars }), 6).every((r) => r.chosen.length > 0 && list(r).every((nm) => excludeChars.every((ch) => !nm.includes(ch)))), "科幻：排除的字不能出現", excludeChars);
+    // 一直抽到看完一輪：每個候選都出現過，中途不重複
+    const total = expected(SCIFI.names, scond({ nameKind, gender })).size;
+    const seen = new Set();
+    const got = [];
+    let r = draw(sci, scond({ nameKind, gender }), 1, seen)[0];
+    for (; !r.exhausted && got.length <= total; r = draw(sci, scond({ nameKind, gender }), 1, seen)[0]) got.push(...list(r));
+    ok(new Set(got).size === got.length && got.length === total - (total % 5), "科幻：看完一輪之前不能重複，也不能提早結束", [nameKind, gender, got.length, total]);
+  }));
+
+  // 只有人名加姓；換分類、清空、還原時的名字類型（實際操作另外用瀏覽器檢查）
+  const fn = (name) => src.match(new RegExp("  function " + name + "\\([\\s\\S]*?\\n  }\\n"))[0];
+  const takes = new Function("state", fn("candidateTakesSurname") + "return candidateTakesSurname;");
+  same(KINDS.map((kind) => takes({ style: "scifi" })({ kind: "pool", entry: { kind } })), [true, false, false], "科幻：只有人名加姓");
+  ok(takes({ style: "japanese" })({ kind: "pool", entry: {} }) && takes({ style: "gufeng" })({ kind: "hanzi" }), "其他分類照樣加姓");
+  ["scifi", "gufeng", ""].forEach((style) => {
+    const state = { style, nameKind: "code" };
+    const group = {};
+    let synced = 0;
+    new Function("state", "$", "syncOptionRows", fn("updateNameKindRow") + "updateNameKindRow();")(state, () => group, () => { synced += 1; });
+    same([state.nameKind, group.hidden, synced], style === "scifi" ? ["code", false, 1] : ["", true, 1], "名字類型只在科幻出現，換分類要回到「都可以」");
+  });
+  ["onStyleChange", "clearStep2Fields", "restoreSession", "updateStyleAvailability"].forEach((name) => ok(fn(name).includes("updateNameKindRow();"), name + " 要更新名字類型那一列"));
+
+  // 說明區的科幻示範卡：身分、性格和資料相同，而且在標示條件下抽得到
+  let cards = 0;
+  read("novel-name", "index.html").split('<p class="hero-demo-label">').slice(1).forEach((block) => {
+    const what = block.slice(0, block.indexOf("</p>"));
+    if (!what.startsWith("科幻")) return;
+    cards += 1;
+    const shown = block.match(/candidate-name">(.*?)</)[1];
+    // 人名卡前面有姓，取最長的相符名字（資料同時有「夷」和「辛夷」時要認成「辛夷」）
+    const e = SCIFI.names.filter((x) => (x.kind === "person" ? shown.endsWith(x.given) : shown === x.name)).sort((x, y) => nameOf(y).length - nameOf(x).length)[0];
+    if (!e) { ok(false, "科幻示範卡的名字不在資料裡", shown); return; }
+    const kind = what.match(/名字類型「(.*?)」/);
+    const c = scond({
+      nameKind: kind ? KIND_LABELS[kind[1]] || "" : "",
+      gender: /｜女/.test(what) ? "female" : /｜男/.test(what) ? "male" : "unisex",
+      qualities: QUALITIES.filter((q) => q.labels.some((l) => what.includes("「" + l + "」"))).map((q) => q.id),
+      personalities: PERSONALITIES.filter((p) => new RegExp("性格[^、]*「" + p.label + "」").test(what)).map((p) => p.id),
+    });
+    ok(c.qualities.length + c.personalities.length > 0 && expected(SCIFI.names, c).has(e), "說明區的科幻示範卡在標示條件下抽不到", [what, shown]);
+    const tags = Array.from(block.slice(0, block.indexOf("<p>") + 1 || block.length).matchAll(/candidate-tag">(.*?)</g), (m) => m[1]);
+    same(tags.filter((t) => !/：/.test(t)), e.personalities.map((p) => PERSONALITIES.find((x) => x.id === p).label), "科幻示範卡的性格標籤和資料不同");
+    same(block.match(/candidate-meaning">(.*?)</)[1], "科幻 ・ " + e.identities.map((i) => SCIFI.identities.find((x) => x.id === i).label).join("、"), "科幻示範卡的身分和資料不同");
+  });
+  ok(cards >= 1, "說明區要有科幻示範卡", cards);
 }
 
 console.log((failures ? "共 " + failures + " 項不符" : "全部通過") + "，檢查 " + checks + " 項");
