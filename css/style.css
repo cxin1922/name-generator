@@ -1344,6 +1344,18 @@ html.ng-shared-leaving {
   margin-top: 6px;
 }
 
+/* 小說取名科幻：有設姓氏、又可能抽到不加姓的代號或外星名時的說明。要比灰色小字顯眼，底色同 .fav-storage-warning。 */
+.name-kind-notice {
+  margin: 10px 0 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--color-seal);
+  background-color: #f8ece9;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
 /* ---------- 文章頁 ---------- */
 
 .article-page {

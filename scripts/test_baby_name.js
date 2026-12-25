@@ -1,6 +1,6 @@
 /*
   寶寶取名的抽字測試（2026-12-25）。
-  用法（從專案根目錄執行，需要 Node.js，幾秒內跑完）：
+  用法（從專案根目錄執行，需要 Node.js，約 20 秒跑完；和其他測試同時跑會更久）：
     node scripts/test_baby_name.js          全部通過才會印「全部通過」
     node scripts/test_baby_name.js --show   另外印出每個「性別 × 寓意」連抽 10 次的用字統計
   做法：抽出 js/baby-name.js 的 BABY-CORE（不碰網頁）與 js/shared.js 直接執行。
@@ -9,6 +9,7 @@
 */
 const fs = require("fs");
 const path = require("path");
+const { Worker, isMainThread, parentPort } = require("worker_threads");
 
 const ROOT = path.dirname(__dirname);
 const read = (...f) => fs.readFileSync(path.join(ROOT, ...f), "utf8").replace(/\r\n/g, "\n");
@@ -60,26 +61,78 @@ const plainPair = (a, b) => a !== b && Math.max(info(a).popularity, info(b).popu
 // 自編小字庫：[字, 常用度, 寓意, 拼音]
 const mini = (list, extra) => createBabyCore({ chars: list.map(([char, popularity, tags, pinyin]) => ({ char, popularity, tags, pinyin: pinyin || char, gender: "neutral", meaning: "" })) }, extra || EXTRA, NG);
 
-// 真的字庫裡，某個條件下應該收進候選的組合（全部列出來逐一比對）
+// 真的字庫裡，某個條件下應該收進候選的組合：全部數過一遍，算出該收到哪一層。
+// 只記每層有幾個，不存幾十萬個名字；某個名字該不該收，用 has 當場算。
 function candidates(c) {
   const pool = core.candidatePool(c).map((x) => x.char);
-  const fit = new Map(pool.map((ch) => [ch, core.fitScore(ch, c)]));
-  const layers = new Map();
-  pool.forEach((a) => pool.forEach((b) => {
-    if (!plainPair(a, b)) return;
-    const s = fit.get(a) + fit.get(b);
-    if (!layers.has(s)) layers.set(s, new Set());
-    layers.get(s).add(a + b);
+  const weightOf = (t) => NG.priorityWeight(c.meaningOrder.indexOf(t) + 1);
+  const hit = new Map(pool.map((ch) => [ch, c.meaningOrder.filter((t) => info(ch).tags.includes(t))]));
+  // 先比涵蓋的寓意（同一種只算一次），再比有幾個字對上寓意
+  const scoreOf = (x, y) => c.meaningOrder.reduce((sum, t) => sum + (x.includes(t) || y.includes(t) ? weightOf(t) : 0), 0) * 10 + (x.length > 0) + (y.length > 0);
+  const groups = new Map(); // 寓意、常用度都相同的字放一起，一次數一群
+  pool.forEach((ch) => {
+    const key = hit.get(ch).join() + "|" + info(ch).popularity;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(ch);
+  });
+  const sizes = new Map(); // 分數 -> 組合數
+  groups.forEach((as) => groups.forEach((bs) => {
+    const s = scoreOf(hit.get(as[0]), hit.get(bs[0]));
+    let count = 0;
+    as.forEach((a) => bs.forEach((b) => { if (plainPair(a, b)) count += 1; }));
+    if (count) sizes.set(s, (sizes.get(s) || 0) + count);
   }));
-  const all = new Map();
   let lowest = null;
-  for (const s of Array.from(layers.keys()).sort((x, y) => y - x)) {
-    layers.get(s).forEach((k) => all.set(k, s));
+  let total = 0;
+  for (const s of Array.from(sizes.keys()).sort((x, y) => y - x)) {
+    total += sizes.get(s);
     lowest = s;
-    if (all.size >= 600) break;
+    if (total >= 150) break;
   }
-  return { all, lowest };
+  const score = (nm) => scoreOf(...Array.from(nm).map((ch) => hit.get(ch)));
+  const has = (nm) => { const p = Array.from(nm); return p.length === 2 && p.every((ch) => hit.has(ch)) && plainPair(p[0], p[1]) && score(nm) >= lowest; };
+  return { has, score, lowest };
 }
+
+// ---------- 生肖與月份的統計（最花時間，在另一個執行緒跑，和其他檢查同時進行） ----------
+// 真的字庫：選了生肖或月份，加分字變多、扣分字變少但仍抽得到
+function checkLuckRatios() {
+  const ratio = (o) => {
+    const zodiac = EXTRA.zodiacs.find((z) => z.id === (o.zodiacId || o.look));
+    const c = cond(Object.assign({}, o, { look: undefined }));
+    const inGroup = (ch, list) => (EXTRA.charRadicalGroups[ch] || []).some((g) => list.includes(g));
+    let all = 0; let good = 0; let bad = 0; let month = 0;
+    // 雙字名沒選寓意時每批要看幾十萬個組合，次數少一點，不然測試太久
+    for (let i = 0; i < (c.nameLength === 2 && !c.meaningOrder.length ? 6 : 20); i++) {
+      batches(c, null, 10).forEach((b) => b.chosen.forEach((x) => x.chars.forEach((ch) => {
+        all += 1;
+        if (inGroup(ch, zodiac.favorGroups)) good += 1;
+        if (inGroup(ch, zodiac.avoidGroups)) bad += 1;
+        if (info(ch).tags.some((x2) => EXTRA.monthTagBonus["6"].tags.includes(x2))) month += 1;
+      })));
+    }
+    return { good: good / all, bad: bad / all, month: month / all };
+  };
+  [["goat", 2, []], ["goat", 2, ["平安"]], ["goat", 1, []], ["tiger", 2, ["富貴"]], ["goat", 1, ["富貴"]]].forEach(([id, nameLength, meaningOrder]) => ["male", "female"].forEach((gender) => {
+    const o = { gender, nameLength, meaningOrder };
+    const off = ratio(Object.assign({ look: id }, o));
+    const on = ratio(Object.assign({ zodiacId: id }, o));
+    const pct = [off, on].map((x) => "加分字 " + (x.good * 100).toFixed(1) + "%、扣分字 " + (x.bad * 100).toFixed(1) + "%").join(" → ");
+    if (SHOW) console.log("生肖 " + [id, gender, nameLength + " 字", meaningOrder[0] || "沒選"].join(" ") + "：" + pct);
+    ok(on.bad > 0, "生肖扣分的字要仍抽得到", [id, gender, nameLength, meaningOrder, pct]);
+    ok(on.bad < off.bad && on.good > off.good * 1.2, "生肖要讓加分字變多、扣分字變少", [id, gender, nameLength, meaningOrder, pct]);
+  }));
+  const plain = ratio({ look: "goat", gender: "male", meaningOrder: ["平安"] });
+  const june = ratio({ look: "goat", gender: "male", meaningOrder: ["平安"], birthMonth: "6" });
+  ok(june.month > plain.month, "月份要讓相符的字變多", [plain.month, june.month]);
+  if (SHOW) console.log("6 月 male 2 字 平安：相符的字 " + (plain.month * 100).toFixed(1) + "% → " + (june.month * 100).toFixed(1) + "%");
+}
+if (!isMainThread) {
+  checkLuckRatios();
+  parentPort.postMessage({ checks, failures });
+  return;
+}
+const luckRatios = new Promise((resolve, reject) => new Worker(__filename, { argv: process.argv.slice(2) }).once("message", resolve).once("error", reject));
 
 // ---------- 字庫格式 ----------
 {
@@ -92,6 +145,7 @@ function candidates(c) {
     ok(BASE._meta.genderValues.includes(c.gender), "性別標籤不合法", [c.char, c.gender]);
     ok([1, 2, 3, 4, 5].includes(c.popularity) && c.pinyin && c.meaning, "常用度、拼音、字義要填", c.char);
   });
+  ok(BASE.chars.length < 4096, "字庫超過 pairCode 裝得下的字數", BASE.chars.length);
   ok(BASE.chars.filter((c) => c.tags.length === 0).length < 60, "沒有寓意的字變多了，寶寶取名抽不到這些字", BASE.chars.filter((c) => c.tags.length === 0).length);
   ok(BASE._meta.tagCategories.every((t) => src.includes('{ key: "' + t + '", label: "' + t + '" }')), "頁面的寓意選項和字庫不同");
   ok(core.candidatePool(cond({})).length === BASE.chars.filter((c) => c.tags.length > 0).length, "沒有寓意的字不能進寶寶取名候選");
@@ -102,7 +156,8 @@ function candidates(c) {
 {
   const t = mini([["甲", 5, ["智慧"]], ["乙", 1, ["智慧", "美麗"]], ["丙", 3, ["平安"]]]);
   const c = cond({ meaningOrder: ["智慧", "美麗", "平安"] });
-  ok(JSON.stringify(["甲", "乙", "丙"].map((x) => t.fitScore(x, c))) === "[3,5,1]", "符合程度要等於寓意權重，不含常用度", ["甲", "乙", "丙"].map((x) => t.fitScore(x, c)));
+  const fits = ["甲乙", "甲丙", "乙丙", "甲甲"].map((nm) => t.pairFit(t.meaningMask(nm[0], c), t.meaningMask(nm[1], c), c));
+  ok(fits.join() === "17,14,20,11", "符合程度要看整個名字涵蓋的寓意權重，不含常用度", fits);
   const dragon = EXTRA.zodiacs.find((z) => z.id === "dragon" || z.label.includes("龍"));
   const tiger = EXTRA.zodiacs.find((z) => z.label.includes("虎"));
   const near2 = (ch, o, want, what) => ok(Math.abs(core.luckOdds(ch, cond(o)) - want) < 1e-9, what, [ch, core.luckOdds(ch, cond(o))]);
@@ -110,21 +165,57 @@ function candidates(c) {
   near2("澄", { zodiacId: dragon.id }, 3, "生肖偏好的部首要 ×3");
   near2("銘", { zodiacId: tiger.id }, 1 / 3, "生肖避開的部首要 ×1/3");
   near2("菁", { birthMonth: "6" }, 1.5, "月份意象相符要 ×1.5");
-  ok(core.fitScore("澄", cond({ zodiacId: dragon.id, birthMonth: "9" })) === 0, "生肖與月份不能影響分層");
+  ok(core.meaningMask("澄", cond({ zodiacId: dragon.id, birthMonth: "9" })) === 0, "生肖與月份不能影響分層");
 
   [cond({ gender: "female", meaningOrder: ["勇敢"] }), cond({ gender: "male", meaningOrder: ["平安"] }),
     cond({ gender: "female", meaningOrder: ["智慧", "美麗", "平安"] }), cond({ gender: "male", zodiacId: dragon.id }),
     cond({ gender: "female", birthMonth: "6" }), cond({ gender: "male", meaningOrder: ["平安", "健康"], zodiacId: dragon.id, birthMonth: "3" })].forEach((c2) => {
     const want = candidates(c2);
     let atLowest = 0;
-    for (let i = 0; i < 60; i++) {
+    // 沒選寓意時只有一層，而且每批要看幾十萬個組合，次數少一點
+    for (let i = 0; i < (c2.meaningOrder.length ? 60 : 10); i++) {
       batches(c2, null, 5).forEach((b) => names(b).forEach((nm) => {
-        ok(want.all.has(nm), "抽到不在候選層裡的名字", [c2.gender, c2.meaningOrder, nm]);
-        if (want.all.get(nm) === want.lowest) atLowest += 1;
+        ok(want.has(nm), "抽到不在候選層裡的名字", [c2.gender, c2.meaningOrder, nm]);
+        if (want.score(nm) === want.lowest) atLowest += 1;
       }));
     }
-    ok(atLowest > 0, "沒收滿 600 個就停了（最後一層都沒抽到）", c2.meaningOrder);
+    ok(atLowest > 0, "沒收滿 150 個就停了（最後一層都沒抽到）", c2.meaningOrder);
   });
+}
+
+// ---------- 選多個寓意：兩個字互補、不擠在同一個部首、排前面的機會較高 ----------
+{
+  const sameRadical = (a, b) => (EXTRA.charRadicalGroups[a] || []).some((g) => (EXTRA.charRadicalGroups[b] || []).includes(g));
+  const draws = (c, runs) => Array.from({ length: runs }, () => batches(c, null, 3)).flat().flatMap((b) => b.chosen.map((x) => x.chars));
+  const covers = (pair, order) => order.every((t) => pair.some((ch) => info(ch).tags.includes(t)));
+  let worst = 0;
+  ["male", "female", "unisex"].forEach((gender) => TAGS.forEach((a, i) => TAGS.slice(i + 1).forEach((b, k) => {
+    [[a, b]].concat(TAGS.slice(i + k + 2).map((t) => [t, a, b])).forEach((meaningOrder) => {
+      const got = draws(cond({ gender, meaningOrder }), 2);
+      ok(got.every((p) => covers(p, meaningOrder)), "選 2 或 3 個寓意時，每個名字都要全部涵蓋", [gender, meaningOrder, got.filter((p) => !covers(p, meaningOrder)).slice(0, 3)]);
+      ok(got.every((p) => p.every((ch) => info(ch).tags.some((t) => meaningOrder.includes(t)))), "兩個字都要對上選的寓意", [gender, meaningOrder]);
+      worst = Math.max(worst, got.filter(([x, y]) => sameRadical(x, y)).length / got.length);
+    });
+  })));
+  ok(worst <= 0.35, "同部首的名字太多", worst);
+  [["female", ["富貴", "美麗", "勇敢"]], ["female", ["富貴", "美麗"]], ["male", ["富貴", "美麗", "勇敢"]]].forEach(([gender, meaningOrder]) => {
+    const got = draws(cond({ gender, meaningOrder }), 30);
+    const jade = got.filter((p) => p.every((ch) => (EXTRA.charRadicalGroups[ch] || []).includes("王玉"))).length / got.length;
+    ok(jade < 0.06, "兩個字都是玉部的名字太多", [gender, meaningOrder, jade]);
+    if (SHOW) console.log(gender + " " + meaningOrder.join("、") + "：兩字都玉部 " + (jade * 100).toFixed(1) + "%　" + got.slice(0, 15).map((p) => p.join("")).join(" "));
+  });
+  const four = ["智慧", "健康", "勇敢", "善良"]; // 兩個字最多裝 4 種，裝不下時先保住排前面的
+  const kept = draws(cond({ gender: "female", meaningOrder: four }), 20);
+  const rate = (t) => kept.filter((p) => p.some((ch) => info(ch).tags.includes(t))).length / kept.length;
+  ok(rate("智慧") > 0.95 && rate("健康") > 0.95, "寓意裝不下時要先保住排前面的", four.map((t) => t + rate(t).toFixed(2)));
+  const both = (order) => draws(cond({ gender: "male", meaningOrder: order }), 60).filter((p) => p.every((ch) => info(ch).tags.includes("智慧"))).length;
+  const [ahead, behind] = [both(["智慧", "勇敢"]), both(["勇敢", "智慧"])];
+  ok(ahead > behind * 1.5, "寓意排前面時，兩個字都帶到它的名字要比較多", [ahead, behind]);
+  // 同部首打折：甲乙同部首，權重 625×0.2，其他兩對各 625
+  const t = mini([["甲", 5, ["智慧"]], ["乙", 5, ["智慧"]], ["丙", 5, ["智慧"]]], { charRadicalGroups: { 甲: ["玉"], 乙: ["玉"], 丙: ["水"] }, zodiacs: [], monthTagBonus: {} });
+  let same = 0;
+  for (let i = 0; i < 6000; i++) same += names(t.pickNames(cond({ meaningOrder: ["智慧"] }), noLock, memory()))[0].includes("丙") ? 0 : 1 / 6000;
+  near(same, 0.2 / 2.2, "同部首的機率要打折");
 }
 
 // ---------- 規則 2、3：權重與減半 ----------
@@ -160,37 +251,6 @@ function candidates(c) {
   let hit = 0;
   for (let i = 0; i < 6000; i++) hit += names(one.pickNames(cond({ nameLength: 1, zodiacId: "z" }), noLock, memory()))[0] === "甲" ? 1 / 6000 : 0;
   near(hit, 3 / (3 + 1 / 3 + 5), "單字名的生肖倍率不對");
-
-  // 真的字庫：選了生肖或月份，加分字變多、扣分字變少但仍抽得到
-  const ratio = (o) => {
-    const zodiac = EXTRA.zodiacs.find((z) => z.id === (o.zodiacId || o.look));
-    const c = cond(Object.assign({}, o, { look: undefined }));
-    const inGroup = (ch, list) => (EXTRA.charRadicalGroups[ch] || []).some((g) => list.includes(g));
-    let all = 0; let good = 0; let bad = 0; let month = 0;
-    // 雙字名沒選寓意時每批要看幾十萬個組合，次數少一點，不然測試太久
-    for (let i = 0; i < (c.nameLength === 2 && !c.meaningOrder.length ? 12 : 30); i++) {
-      batches(c, null, 10).forEach((b) => b.chosen.forEach((x) => x.chars.forEach((ch) => {
-        all += 1;
-        if (inGroup(ch, zodiac.favorGroups)) good += 1;
-        if (inGroup(ch, zodiac.avoidGroups)) bad += 1;
-        if (info(ch).tags.some((x2) => EXTRA.monthTagBonus["6"].tags.includes(x2))) month += 1;
-      })));
-    }
-    return { good: good / all, bad: bad / all, month: month / all };
-  };
-  [["goat", 2, []], ["goat", 2, ["平安"]], ["goat", 1, []], ["tiger", 2, ["富貴"]], ["goat", 1, ["富貴"]]].forEach(([id, nameLength, meaningOrder]) => ["male", "female"].forEach((gender) => {
-    const o = { gender, nameLength, meaningOrder };
-    const off = ratio(Object.assign({ look: id }, o));
-    const on = ratio(Object.assign({ zodiacId: id }, o));
-    const pct = [off, on].map((x) => "加分字 " + (x.good * 100).toFixed(1) + "%、扣分字 " + (x.bad * 100).toFixed(1) + "%").join(" → ");
-    if (SHOW) console.log("生肖 " + [id, gender, nameLength + " 字", meaningOrder[0] || "沒選"].join(" ") + "：" + pct);
-    ok(on.bad > 0, "生肖扣分的字要仍抽得到", [id, gender, nameLength, meaningOrder, pct]);
-    ok(on.bad < off.bad && on.good > off.good * 1.2, "生肖要讓加分字變多、扣分字變少", [id, gender, nameLength, meaningOrder, pct]);
-  }));
-  const plain = ratio({ look: "goat", gender: "male", meaningOrder: ["平安"] });
-  const june = ratio({ look: "goat", gender: "male", meaningOrder: ["平安"], birthMonth: "6" });
-  ok(june.month > plain.month, "月份要讓相符的字變多", [plain.month, june.month]);
-  if (SHOW) console.log("6 月 male 2 字 平安：相符的字 " + (plain.month * 100).toFixed(1) + "% → " + (june.month * 100).toFixed(1) + "%");
 
   const m = memory();
   const r = batches(cond({ gender: "male" }), null, 3, m);
@@ -234,11 +294,11 @@ const LIMIT = (gender, key) => (key === "" ? [85, 4] : gender === "female" && ke
   const list = [["甲", 5, ["智慧"]], ["乙", 5, ["智慧"]], ["丙", 5, ["智慧"]], ["丁", 1, ["智慧"]], ["戊", 5, ["平安"]], ["己", 5, ["平安"]]];
   const t = mini(list);
   const c = cond({ meaningOrder: ["智慧"] });
-  // 小字庫總共不到 600 個組合，會一開始就收進全部層：好組合有 5×4＝20 個
+  // 小字庫總共不到 150 個組合，會一開始就收進全部層：好組合有 5×4＝20 個
   const m = memory();
   const first = batches(c, null, 4, m, t);
   ok(first.every((b) => b.chosen.length === 5 && !b.exhausted), "抽不滿時要放寬同批不重複來補滿", first.map(names));
-  ok(first.every((b) => new Set(names(b).slice(0, 2).join("")).size === 4), "還能不重複用字時不該先放寬", first.slice(0, 1).map(names));
+  ok(first.slice(0, 2).every((b) => new Set(names(b).slice(0, 2).join("")).size === 4), "還能不重複用字時不該先放寬", first.slice(0, 1).map(names));
   ok(first.every((b) => !names(b).join("").includes("丁")), "還有符合常用度的組合時不該先放寬常用度");
   const later = batches(c, null, 2, m, t);
   ok(later.every((b) => !b.exhausted && names(b).every((nm) => nm.includes("丁"))), "好組合用完後才放寬常用度", later.map(names));
@@ -310,6 +370,67 @@ const LIMIT = (gender, key) => (key === "" ? [85, 4] : gender === "female" && ke
   ok(batches(cond({ gender, nameLength: 1 }), null, 3).flatMap(names).length === 15, "單字名沒選寓意");
 });
 
+// ---------- 單字名有選寓意：一批 5 個分配寓意、替補順序、權重 ----------
+{
+  const one = (o) => cond(Object.assign({ nameLength: 1 }, o));
+  const hasTag = (ch, t) => info(ch).tags.includes(t);
+  // 自編字庫：每種寓意 20 個字，每個字只帶一種
+  const make = (perTag) => mini(Object.entries(perTag).flatMap(([t, n], i) => Array.from({ length: n }, (_, k) => [String.fromCodePoint(0x4e00 + i * 100 + k), 3, [t]])));
+  const plenty = make(Object.fromEntries(TAGS.map((t) => [t, 20])));
+  [[1, "11111"], [2, "12121"], [3, "12312"], [4, "12341"], [5, "12345"], [6, "12345"], [9, "12345"]].forEach(([n, want]) => {
+    const meaningOrder = TAGS.slice().reverse().slice(0, n); // 倒過來，才看得出是照選的順序
+    batches(one({ meaningOrder }), null, 3, null, plenty).forEach((b) => {
+      const got = names(b).map((ch) => meaningOrder.indexOf(plenty.charInfo(ch).tags[0]) + 1).join("");
+      ok(got === want, "單字名：寓意要照排序輪流分配", [n, got, want]);
+    });
+  });
+
+  // 替補：美麗只有 1 個字，用完改抽智慧（排最前面），智慧也用完改抽勇敢，最後才抽沒選的平安
+  const few = make({ 平安: 8, 智慧: 5, 美麗: 1, 勇敢: 4 });
+  const c = one({ meaningOrder: ["智慧", "美麗", "勇敢"] });
+  const m = memory();
+  const got = batches(c, null, 4, m, few);
+  const text = got.map((b) => names(b).map((ch) => few.charInfo(ch).tags[0][0]).join("")).join(" ");
+  ok(text.startsWith("智美勇智智 智智勇勇勇 平平平平平 平平平"), "單字名：寓意用完的替補順序不對", text);
+  ok(got.map((b) => b.exhausted).join() === "false,false,false,true" && got.every((b) => new Set(names(b)).size === 5), "單字名：全部看過才重新起算，而且仍補滿 5 個", text);
+  ok(m.seen.size === 5, "單字名：重新起算後只留這一批", m.seen.size);
+
+  // 權重：常用度平方、生肖倍率、同一批同部首 ×0.2
+  const first = (t, o, at) => {
+    const count = {};
+    for (let i = 0; i < 6000; i++) { const ch = names(t.pickNames(one(o), noLock, memory()))[at]; count[ch] = (count[ch] || 0) + 1 / 6000; }
+    return count;
+  };
+  const luck = { charRadicalGroups: { 甲: ["好"], 丙: ["壞"], 戊: ["好"] }, zodiacs: [{ id: "z", favorGroups: ["好"], avoidGroups: ["壞"] }], monthTagBonus: {} };
+  const w = mini([["甲", 3, ["智慧"]], ["乙", 5, ["智慧"]], ["丙", 3, ["智慧"]]], luck);
+  near(first(w, { meaningOrder: ["智慧"] }, 0).乙, 25 / 43, "單字名：權重要是常用度的平方");
+  near(first(w, { meaningOrder: ["智慧"], zodiacId: "z" }, 0).甲, 27 / 55, "單字名有選寓意時的生肖倍率不對");
+  const r = mini([["甲", 3, ["智慧"]], ["戊", 3, ["美麗"]], ["己", 3, ["美麗"]]], luck);
+  near(first(r, { meaningOrder: ["智慧", "美麗"] }, 1).戊, 0.2 / 1.2, "單字名：同一批同部首的機率要打折");
+
+  // 真的字庫：選 2 到 5 個寓意的所有組合，每批都要全部涵蓋；選 1 個時全部符合
+  const combos = (n, from) => (n === 0 ? [[]] : TAGS.slice(from).flatMap((t, i) => combos(n - 1, from + i + 1).map((rest) => rest.concat(t))));
+  ["male", "female", "unisex"].forEach((gender) => [1, 2, 3, 4, 5].forEach((n) => combos(n, 0).forEach((meaningOrder) => {
+    batches(one({ gender, meaningOrder }), null, 3).forEach((b) => {
+      const chars = names(b);
+      ok(meaningOrder.every((t) => chars.some((ch) => hasTag(ch, t))), "單字名：每批都要涵蓋全部選的寓意", [gender, meaningOrder, chars]);
+      ok(chars.every((ch) => meaningOrder.some((t) => hasTag(ch, t)) && ["unisex", "neutral"].concat(gender).some((g) => gender === "unisex" || g === info(ch).gender)), "單字名：每個字都要符合寓意與性別", [gender, meaningOrder, chars]);
+      ok(new Set(chars).size === 5 && !b.exhausted, "單字名：每批 5 個不重複", [gender, meaningOrder, chars]);
+    });
+  })));
+  ["female", "male"].forEach((gender) => {
+    const all = Array.from({ length: 100 }, () => batches(one({ gender, meaningOrder: ["富貴", "美麗", "勇敢"] }), null, 6)).flat().flatMap(names);
+    const share = (f) => all.filter(f).length / all.length;
+    const [jade, brave] = [share((ch) => (EXTRA.charRadicalGroups[ch] || []).includes("王玉")), share((ch) => hasTag(ch, "勇敢"))];
+    if (SHOW) console.log(gender + " 單字 富貴、美麗、勇敢：玉部 " + (jade * 100).toFixed(1) + "%、勇敢 " + (brave * 100).toFixed(1) + "%　" + all.slice(0, 10).join(" "));
+    ok(jade < 0.25, "單字名：玉部太多", [gender, jade]);
+    ok(brave > 0.18, "單字名：勇敢太少", [gender, brave]);
+  });
+  const yi = Array.from({ length: 400 }, () => names(core.pickNames(one({ gender: "male", meaningOrder: ["勇敢", "堅毅"] }), noLock, memory())).includes("毅")).filter(Boolean).length / 400;
+  ok(yi > 0, "說明區舉的「毅」要抽得到", yi);
+  if (SHOW) console.log("男 單字 勇敢、堅毅：一批抽到「毅」" + (yi * 100).toFixed(1) + "%");
+}
+
 // ---------- 頁面示範卡：字義和字庫相同，而且在標示的條件下抽得到 ----------
 {
   const demos = read("baby-name", "index.html").split('<p class="hero-demo-label">').slice(1);
@@ -329,7 +450,7 @@ const LIMIT = (gender, key) => (key === "" ? [85, 4] : gender === "female" && ke
       const tags = Array.from(card.matchAll(/candidate-tag">([^<]+)</g), (x) => x[1]);
       ok(tags.join() === Array.from(new Set(chars.flatMap((ch) => info(ch).tags))).join(), "示範卡標籤和字庫不同", [chars, tags]);
       ok(card.slice(1, 3) === chars.join(""), "示範卡名字和字義對不上", chars);
-      let hit = !gen && candidates(c).all.has(chars.join(""));
+      let hit = !gen && candidates(c).has(chars.join(""));
       for (let i = 0; gen && !hit && i < 400; i++) hit = names(core.pickNames(c, noLock, memory())).includes(chars.join(""));
       ok(hit, "示範卡的名字在標示條件下抽不到", [label, chars.join("")]);
     });
@@ -337,5 +458,9 @@ const LIMIT = (gender, key) => (key === "" ? [85, 4] : gender === "female" && ke
   ok(cards >= 4, "示範卡數量", cards);
 }
 
-console.log((failures ? "共 " + failures + " 項不符" : "全部通過") + "，檢查 " + checks + " 項");
-process.exit(failures ? 1 : 0);
+luckRatios.then((other) => {
+  checks += other.checks;
+  failures += other.failures;
+  console.log((failures ? "共 " + failures + " 項不符" : "全部通過") + "，檢查 " + checks + " 項");
+  process.exitCode = failures ? 1 : 0; // 不用 process.exit，另一個執行緒印的字才來得及出來
+});

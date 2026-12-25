@@ -150,13 +150,14 @@
 
         <div class="field-group" id="name-kind-group" hidden>
           <label class="field-label">名字類型</label>
-          <p class="field-hint">代號和外星名不加姓氏。人名適合人類或長得像人的仿生人；代號適合 AI（Artificial Intelligence，人工智慧）、仿生人、實驗體；外星名適合異星種族。</p>
+          <p class="field-hint">可複選。人名適合人類或長得像人的仿生人；代號適合 AI（Artificial Intelligence，人工智慧）、仿生人、實驗體；外星名適合異星種族。</p>
           <div class="option-row" data-field="nameKind">
             <button type="button" class="option-btn active" data-value="">都可以</button>
             <button type="button" class="option-btn" data-value="person">人名</button>
             <button type="button" class="option-btn" data-value="code">代號</button>
             <button type="button" class="option-btn" data-value="alien">外星名</button>
           </div>
+          <div aria-live="polite"><p class="name-kind-notice" id="name-kind-notice" hidden></p></div>
         </div>
 
         <div class="field-group">
@@ -303,7 +304,7 @@
         <div class="candidate-tags"><span class="candidate-tag">溫柔</span><span class="candidate-tag">文雅</span><span class="candidate-tag">氣質：理性精密</span></div>
       </div>
     </div>
-    <p>科幻可以先選名字類型。「辛夷」是人名，姓氏照第一頁選的方式加，這裡隨機抽到「廖」。代號（例如「織－壹」）和外星名（例如「奧瑟嵐」）不加姓氏。選「都可以」時，三種會混著出。</p>
+    <p>科幻可以先選名字類型，可複選。「辛夷」是人名，姓氏照第一頁選的方式加，這裡隨機抽到「廖」。代號（例如「織－壹」）和外星名（例如「奧瑟嵐」）不加姓氏。選「都可以」時，三種會混著出。姓氏選自訂輸入或複姓時，會先選好人名，想要其他類型再加選。</p>
 
     <p>想從角色設定一路倒推出這些條件，可以看<a href="/articles/novel-naming-stuck-setting-to-name">小說取名卡關時怎麼辦</a>。</p>
 

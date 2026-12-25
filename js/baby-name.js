@@ -33,10 +33,15 @@
   // ===== BABY-CORE:START（抽字邏輯，不碰網頁；scripts/test_baby_name.js 會抽出這一段直接執行）
   // cond：目前的條件，即 state 加上 meaningOrder（寓意排序）。memory：{ seen, charUses }，見 runGeneration。
   const BATCH_SIZE = 5;
-  const MIN_CANDIDATES = 600; // 雙字名：從最符合條件的一層開始收，收滿這麼多個組合就停
+  const MIN_CANDIDATES = 150; // 雙字名：從最符合條件的一層開始收，收滿這麼多個組合就停。選 1～3 個寓意時，全部都有的組合至少 176 個，不會混進缺寓意的
+  const SAME_RADICAL_ODDS = 0.2; // 雙字名的兩個字、單字名同一批的字，部首群組相同時抽中的機率乘上這個數（仍可能出現，但不會整批都是玉部）
   const MIN_PARTNERS = 30; // 有字輩或鎖定字時只剩另一個字能變，改成收滿這麼多個字；沿用 600 會把不符合寓意的字也收進來
 
   function createBabyCore(charsBase, babyExtra, NG) {
+    // 每個字屬於哪幾個部首群組，用位元表示。只算一次，不要每批重算。
+    const groupNames = Array.from(new Set(Object.values(babyExtra.charRadicalGroups).flat()));
+    const radicalBits = new Map(Object.entries(babyExtra.charRadicalGroups).map(([ch, groups]) => [ch, groups.reduce((bits, g) => bits | (1 << groupNames.indexOf(g)), 0)]));
+
     const charMap = new Map(charsBase.chars.map((c) => [c.char, c]));
 
     function charInfo(ch) {
@@ -46,10 +51,23 @@
       return { char: ch, pinyin: "", gender: "neutral", tags: [], meaning: "", popularity: 3 };
     }
 
-    // 符合程度：只看寓意權重，用來分層。常用度、生肖、月份都不算在內，另外當抽中的權重用。
-    function fitScore(ch, cond) {
+    // 一個字對上哪幾個選了的寓意，用位元表示：第 idx 個寓意是 1 << idx。
+    function meaningMask(ch, cond) {
       const tags = charInfo(ch).tags;
-      return cond.meaningOrder.reduce((sum, key, idx) => sum + (tags.includes(key) ? NG.priorityWeight(idx + 1) : 0), 0);
+      return cond.meaningOrder.reduce((mask, key, idx) => (tags.includes(key) ? mask | (1 << idx) : mask), 0);
+    }
+
+    // 雙字名的符合程度：看整個名字涵蓋哪些寓意，同一種只算一次，所以兩個字會互補；一樣時，兩個字都對上寓意的優先。
+    // 兩個字的分數直接相加的話，選富貴、美麗、勇敢會整批都是「富貴＋美麗」的玉部字，勇敢抽不到。
+    function pairFit(maskA, maskB, cond) {
+      const covered = cond.meaningOrder.reduce((sum, key, idx) => sum + ((maskA | maskB) & (1 << idx) ? NG.priorityWeight(idx + 1) : 0), 0);
+      return covered * 3 + (maskA ? 1 : 0) + (maskB ? 1 : 0);
+    }
+
+    // 寓意排序對機率的影響：看這個字對上的寓意裡排最前面的那個，權重取平方。沒選寓意或都沒對上時是 1。
+    function priorityOdds(mask) {
+      for (let idx = 0; mask >> idx; idx++) if (mask & (1 << idx)) return Math.pow(NG.priorityWeight(idx + 1), 2);
+      return 1;
     }
 
     // 生肖與月份只影響抽中的機率：生肖偏好的部首 ×3、避開的部首 ×1/3、月份意象相符 ×1.5。扣分的字變少，但仍抽得到。
@@ -84,42 +102,65 @@
     }
 
     // 單字名：一個名字就是一個字，「排除已看過」已經讓每批都換字，所以不用次數減半。
-    // 照分數（寓意、常用度與少許隨機）排序，從前 60 個沒看過的字裡抽，生肖與月份影響抽中的機率。
-    // 有選寓意時先用完符合的字，不足才往下補；沒選寓意時依常用度優先＋隨機（10.2）。
+    // 有選寓意時分配名額（見 drawByMeaning）；沒選寓意時依常用度優先＋隨機（10.2），從前 60 個沒看過的字裡抽。
     function pickSingle(cond, locks, memory) {
-      const items = candidatePool(cond)
-        .filter((c) => NG.charsMatchGivenLock(locks, [c.char])) // 第四十四節：鎖定規則見 shared.js
-        .map((c) => {
-          const fit = fitScore(c.char, cond);
-          return {
-            chars: [c.char],
-            fits: fit > 0,
-            score: fit > 0 ? fit + c.popularity * 0.1 + Math.random() * 0.5 : c.popularity + Math.random() * 2,
-            turn: Math.pow(Math.random(), 1 / luckOdds(c.char, cond)), // 加權抽樣：由大到小取，機率就會照倍率
-          };
-        });
-      items.sort((a, b) => b.score - a.score);
+      const pool = candidatePool(cond).map((c) => c.char).filter((ch) => NG.charsMatchGivenLock(locks, [ch])); // 第四十四節：鎖定規則見 shared.js
       const chosen = [];
-      function fillUnseen() {
-        [true, false].forEach((fits) => {
-          items.filter((x) => x.fits === fits && !memory.seen.has(x.chars[0]) && !chosen.includes(x))
-            .slice(0, 60)
-            .sort((a, b) => b.turn - a.turn)
-            .slice(0, BATCH_SIZE - chosen.length)
-            .forEach((x) => chosen.push(x));
-        });
-      }
-      fillUnseen();
+      const fill = cond.meaningOrder.length > 0 ? drawByMeaning(pool, cond, memory, chosen) : drawByPopularity(pool, cond, memory, chosen);
+      fill();
       const exhausted = chosen.length < BATCH_SIZE;
       if (exhausted) {
         memory.seen.clear();
-        fillUnseen();
+        fill();
       }
-      chosen.forEach((x) => memory.seen.add(x.chars[0]));
-      return { chosen: chosen.map((x) => ({ chars: x.chars })), exhausted };
+      chosen.forEach((ch) => memory.seen.add(ch));
+      return { chosen: chosen.map((ch) => ({ chars: [ch] })), exhausted };
     }
 
-    // 雙字名：依符合程度分層收候選，再依常用度加權抽。一個組合用 i * n + j 這個整數代表（i、j 是 chars 的索引），
+    function drawByPopularity(pool, cond, memory, chosen) {
+      const items = pool.map((ch) => ({
+        ch,
+        score: charInfo(ch).popularity + Math.random() * 2,
+        turn: Math.pow(Math.random(), 1 / luckOdds(ch, cond)), // 加權抽樣：由大到小取，機率就會照倍率
+      })).sort((a, b) => b.score - a.score);
+      return () => items.filter((x) => !memory.seen.has(x.ch) && !chosen.includes(x.ch))
+        .slice(0, 60)
+        .sort((a, b) => b.turn - a.turn)
+        .slice(0, BATCH_SIZE - chosen.length)
+        .forEach((x) => chosen.push(x.ch));
+    }
+
+    // 一個字最多兩種寓意，選三種以上就裝不下，所以由一批 5 個名字分攤：照寓意排序輪流，每個名字負責一種。
+    // 只看分數高低的話，選富貴、美麗、勇敢會大半是玉部字，勇敢幾乎抽不到。
+    // 負責的寓意沒有沒看過的字時，改抽其他選了的寓意（排前面的優先），都沒有才抽不符合的。
+    function drawByMeaning(pool, cond, memory, chosen) {
+      const order = cond.meaningOrder;
+      return () => {
+        while (chosen.length < BATCH_SIZE) {
+          const left = pool.filter((ch) => !memory.seen.has(ch) && !chosen.includes(ch));
+          if (left.length === 0) return;
+          const turn = order[chosen.length % order.length];
+          const key = [turn].concat(order).find((t) => left.some((ch) => charInfo(ch).tags.includes(t)));
+          chosen.push(drawOne(key ? left.filter((ch) => charInfo(ch).tags.includes(key)) : left, cond, chosen));
+        }
+      };
+    }
+
+    // 加權抽一個字：常用度平方 × 生肖月份倍率，和這一批已選的字同部首再打折。
+    function drawOne(list, cond, chosen) {
+      const used = chosen.reduce((bits, ch) => bits | radicalBits.get(ch), 0);
+      const weights = list.map((ch) => Math.pow(charInfo(ch).popularity, 2) * luckOdds(ch, cond) * (radicalBits.get(ch) & used ? SAME_RADICAL_ODDS : 1));
+      let left = Math.random() * weights.reduce((sum, w) => sum + w, 0);
+      const at = weights.findIndex((w) => (left -= w) < 0);
+      return list[at < 0 ? list.length - 1 : at];
+    }
+
+    // 兩個字的索引併成一個整數。用位元而不用乘除：組合有幾十萬個，拆開時快很多。索引各占 12 位元，字庫上限 4096 字。
+    const pairCode = (i, j) => (i << 12) | j;
+    const firstOf = (code) => code >> 12;
+    const secondOf = (code) => code & 4095;
+
+    // 雙字名：依符合程度分層收候選，再依常用度加權抽。一個組合用 pairCode(i, j) 這個整數代表（i、j 是 chars 的索引），
     // 不為每個組合建物件，也不排序；沒選寓意時全部組合有幾十萬個，這樣才不會拖慢手機。
     function pickDouble(cond, locks, memory) {
       const generation = cond.useGenerationChar ? cond.generationChar : "";
@@ -131,18 +172,23 @@
       const pop = chars.map((ch) => charInfo(ch).popularity);
       // 沒選寓意時全部組合都在同一層，常用度多乘兩次（4 次方），名字才自然；有選寓意時是平方。
       const power = cond.meaningOrder.length > 0 ? 2 : 4;
-      const baseWeight = chars.map((ch, i) => Math.pow(pop[i], power) * luckOdds(ch, cond));
+      const masks = chars.map((ch) => meaningMask(ch, cond));
+      const baseWeight = chars.map((ch, i) => Math.pow(pop[i], power) * luckOdds(ch, cond) * priorityOdds(masks[i]));
+      const radicals = Int32Array.from(chars, (ch) => radicalBits.get(ch) || 0);
       const pinyin = chars.map((ch) => charInfo(ch).pinyin || ch);
+      const sounds = new Map(); // 讀音 -> 編號，比對幾十萬個組合時比整數比字串快
+      const sound = Int32Array.from(pinyin, (p) => sounds.get(p) || sounds.set(p, sounds.size + 1).size);
 
-      const byFit = new Map(); // 符合程度 -> 字的索引（固定字除外）
+      const byMask = new Map(); // 對上的寓意相同的字放一起（固定字除外）
       chars.forEach((ch, i) => {
         if (i === fixedAt) return;
-        const fit = fitScore(ch, cond);
-        if (!byFit.has(fit)) byFit.set(fit, []);
-        byFit.get(fit).push(i);
+        if (!byMask.has(masks[i])) byMask.set(masks[i], []);
+        byMask.get(masks[i]).push(i);
       });
-      const fits = Array.from(byFit.keys());
-      const layerScores = Array.from(new Set(fixed ? fits : fits.flatMap((a) => fits.map((b) => a + b)))).sort((a, b) => b - a);
+      const maskList = Array.from(byMask.keys());
+      // 有固定字時，固定字的寓意也算在整個名字裡，另一個字優先補它缺的。
+      const fitWithFixed = (mask) => pairFit(mask, masks[fixedAt], cond);
+      const layerScores = Array.from(new Set(fixed ? maskList.map(fitWithFixed) : maskList.flatMap((a) => maskList.map((b) => pairFit(a, b, cond))))).sort((a, b) => b - a);
 
       // strict：至少一個字常用度 4 以上、另一個 2 以上，而且兩字讀音（含聲調）不同。
       // 有固定字時，只要求另一個字常用度 2 以上、和固定字不同音。
@@ -151,43 +197,44 @@
         if (layers[strict][k]) return layers[strict][k];
         const codes = [];
         if (fixed) {
-          byFit.get(layerScores[k]).forEach((i) => {
+          maskList.filter((mask) => fitWithFixed(mask) === layerScores[k]).flatMap((mask) => byMask.get(mask)).forEach((i) => {
             if (strict && (pop[i] < 2 || pinyin[i] === pinyin[fixedAt])) return;
             // 字輩放第一字或第二字的家族都有，兩種位置都收；鎖了位置就只留符合的。
-            if (NG.charsMatchGivenLock(locks, [fixed, chars[i]])) codes.push(fixedAt * n + i);
-            if (NG.charsMatchGivenLock(locks, [chars[i], fixed])) codes.push(i * n + fixedAt);
+            if (NG.charsMatchGivenLock(locks, [fixed, chars[i]])) codes.push(pairCode(fixedAt, i));
+            if (NG.charsMatchGivenLock(locks, [chars[i], fixed])) codes.push(pairCode(i, fixedAt));
           });
         } else {
-          fits.forEach((fit) => {
-            const seconds = byFit.get(layerScores[k] - fit);
-            if (!seconds) return;
-            byFit.get(fit).forEach((i) => {
+          maskList.forEach((first) => maskList.forEach((second) => {
+            if (pairFit(first, second, cond) !== layerScores[k]) return;
+            const seconds = byMask.get(second);
+            byMask.get(first).forEach((i) => {
               if (strict && pop[i] < 2) return;
               const least = !strict ? 0 : pop[i] >= 4 ? 2 : 4;
               for (let s = 0; s < seconds.length; s++) {
                 const j = seconds[s];
-                if (pop[j] < least || i === j || (strict && pinyin[i] === pinyin[j])) continue;
-                codes.push(i * n + j);
+                if (pop[j] < least || i === j || (strict && sound[i] === sound[j])) continue;
+                codes.push(pairCode(i, j));
               }
             });
-          });
+          }));
         }
         layers[strict][k] = codes;
         return codes;
       }
 
-      const nameOf = (code) => chars[Math.floor(code / n)] + chars[code % n];
-      const partnerOf = (code) => (code % n === fixedAt ? Math.floor(code / n) : code % n); // 固定字以外的那個字
+      const nameOf = (code) => chars[firstOf(code)] + chars[secondOf(code)];
+      const partnerOf = (code) => (secondOf(code) === fixedAt ? firstOf(code) : secondOf(code)); // 固定字以外的那個字
       const charIndex = new Map(chars.map((ch, i) => [ch, i]));
       const chosen = [];
       const batchUses = new Array(n).fill(0);
+      let pairWeight = new Float64Array(0); // draw 的暫存，同一批的 5 次共用
 
       // 前 depth 層裡還沒看過、這一批也還沒選的組合。
       function unseen(depth, strict) {
         const seenCodes = new Set(chosen.map((c) => c.code));
         memory.seen.forEach((name) => {
           const [a, b] = Array.from(name);
-          if (charIndex.has(a) && charIndex.has(b)) seenCodes.add(charIndex.get(a) * n + charIndex.get(b));
+          if (charIndex.has(a) && charIndex.has(b)) seenCodes.add(pairCode(charIndex.get(a), charIndex.get(b)));
         });
         const codes = [];
         for (let k = 0; k < depth; k++) {
@@ -197,7 +244,7 @@
         return codes;
       }
 
-      // 加權抽一個：權重＝（兩字常用度相乘）的平方（沒選寓意時 4 次方）× 兩字的生肖月份倍率，字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
+      // 加權抽一個：權重＝（兩字常用度相乘）的平方（沒選寓意時 4 次方）× 兩字的生肖月份倍率與寓意排序，同部首再打折，字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
       function draw(codes, distinct) {
         const weight = new Float64Array(n);
         for (let i = 0; i < n; i++) {
@@ -206,16 +253,22 @@
           const uses = (memory.charUses.get(chars[i]) || 0) + batchUses[i];
           weight[i] = baseWeight[i] * Math.pow(0.5, Math.min(uses, 60)); // 上限只是避免小到變成 0
         }
-        const weightOf = (code) => {
-          const i = (code / n) | 0;
-          return weight[i] * weight[code - i * n];
-        };
+        const size = codes.length;
+        if (pairWeight.length < size) pairWeight = new Float64Array(size);
+        const weights = pairWeight; // 每個組合的權重只算一次，下面抽的時候直接查
         let total = 0;
-        for (let x = 0; x < codes.length; x++) total += weightOf(codes[x]);
+        for (let x = 0; x < size; x++) {
+          const code = codes[x];
+          const i = firstOf(code);
+          const j = secondOf(code);
+          const w = weight[i] * weight[j] * (radicals[i] & radicals[j] ? SAME_RADICAL_ODDS : 1);
+          weights[x] = w;
+          total += w;
+        }
         let left = Math.random() * total;
         let last = -1;
-        for (let x = 0; x < codes.length; x++) {
-          const w = weightOf(codes[x]);
+        for (let x = 0; x < size; x++) {
+          const w = weights[x];
           if (w === 0) continue;
           last = x;
           left -= w;
@@ -231,10 +284,10 @@
           const code = codes[at];
           codes[at] = codes[codes.length - 1];
           codes.pop();
-          const i = Math.floor(code / n);
-          chosen.push({ chars: [chars[i], chars[code % n]], code });
+          const i = firstOf(code);
+          chosen.push({ chars: [chars[i], chars[secondOf(code)]], code });
           batchUses[i] += 1;
-          batchUses[code % n] += 1;
+          batchUses[secondOf(code)] += 1;
         }
       }
 
@@ -267,7 +320,7 @@
       return { chosen: chosen.map((c) => ({ chars: c.chars })), exhausted };
     }
 
-    return { charInfo, fitScore, luckOdds, candidatePool, pickNames };
+    return { charInfo, meaningMask, pairFit, luckOdds, candidatePool, pickNames };
   }
   // ===== BABY-CORE:END
 

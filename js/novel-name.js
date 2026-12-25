@@ -338,8 +338,8 @@
 
   // ===== SCIFI-CORE:START（科幻的抽名字邏輯，不碰網頁；scripts/test_novel_name.js 會抽出這一段直接執行）
   // 需要和 NOVEL-CORE 一起執行：共用 BATCH_SIZE 與 orientationScore。
-  // names：novel-scifi.json 的 names。cond：state 加上 excludeChars，nameKind 是 ""（都可以）／person／code／alien。
-  const SCIFI_KIND_WEIGHTS = { person: 70, code: 17, alien: 13 }; // 選「都可以」時，同一層裡每個位置先照這個比例決定類型
+  // names：novel-scifi.json 的 names。cond：state 加上 excludeChars，nameKinds 是選了的類型（person／code／alien），空陣列＝都可以。
+  const SCIFI_KIND_WEIGHTS = { person: 70, code: 17, alien: 13 }; // 選「都可以」時，同一層裡每個位置先照這個比例決定類型；自己選了類型時，選到的各類機率相同
 
   // 顯示用的名字，不含姓。
   function scifiNameOf(entry) {
@@ -349,7 +349,7 @@
   function createScifiCore(names) {
     // 名字類型、性別、特殊需求的排除字都是硬性條件。選男或女時用該性別加中性，不限性別用全部。
     function candidatePool(cond) {
-      return names.filter((e) => (!cond.nameKind || e.kind === cond.nameKind) &&
+      return names.filter((e) => (cond.nameKinds.length === 0 || cond.nameKinds.includes(e.kind)) &&
         (cond.gender === "unisex" || e.gender === cond.gender || e.gender === "neutral") &&
         !cond.excludeChars.some((ch) => scifiNameOf(e).includes(ch)));
     }
@@ -383,7 +383,7 @@
           const used = new Set(distinct ? chosen.flatMap(hanziOf) : []);
           const rest = candidates.filter((e) => !chosen.includes(e) && !hanziOf(e).some((ch) => used.has(ch)));
           if (rest.length === 0) return;
-          const kind = pickOne(Array.from(new Set(rest.map((e) => e.kind))), (k) => SCIFI_KIND_WEIGHTS[k]);
+          const kind = pickOne(Array.from(new Set(rest.map((e) => e.kind))), (k) => (cond.nameKinds.length ? 1 : SCIFI_KIND_WEIGHTS[k]));
           chosen.push(pickOne(rest.filter((e) => e.kind === kind), oddsOf));
         }
       }
@@ -423,7 +423,8 @@
     surnameMode: "random", // 姓氏顯示規則：random／compound／custom／none，compound 是新增的第四種模式（固定從複姓池抽，見 NOTES.md）
     surnameCustom: "",
     style: "",
-    nameKind: "", // 名字類型（只有科幻有）：空字串＝都可以，person 人名／code 代號／alien 外星名
+    nameKinds: [], // 名字類型（只有科幻有，可複選）：空陣列＝都可以，person 人名／code 代號／alien 外星名
+    nameKindsPicked: false, // 使用者自己按過名字類型（包含「都可以」）；沒按過才由系統依姓氏模式預選，見 updateNameKinds
     orientation: "", // 情感取向（選填，單選）：言情/耽美/百合，獨立於小說分類之外，見 NOTES.md
     qualities: [], // 角色氣質：可複選（第五輪改版，見 NOTES.md），存的是氣質代碼，不是顯示文字
     personalities: [],
@@ -475,7 +476,13 @@
 
     bindSingleSelect("gender", (v) => { state.gender = v; });
     bindSingleSelect("style", onStyleChange);
-    bindSingleSelect("nameKind", (v) => { state.nameKind = v; });
+    document.querySelector('.option-row[data-field="nameKind"]').addEventListener("click", (e) => {
+      const btn = e.target.closest(".option-btn");
+      if (!btn) return;
+      if (btn.dataset.value) toggleInArray(state.nameKinds, btn.dataset.value); else state.nameKinds = [];
+      state.nameKindsPicked = true;
+      renderNameKindRow();
+    });
     bindSingleSelect("orientation", (v) => { state.orientation = v; });
 
     bindSingleSelect("surnameMode", (v) => {
@@ -483,10 +490,12 @@
       $("#novel-surname-custom").hidden = v !== "custom";
       updateSurnameRandomHint();
       updateStyleAvailability();
+      updateNameKinds();
       refreshStepErrorIfShown();
     });
     $("#novel-surname-custom").addEventListener("input", (e) => {
       state.surnameCustom = e.target.value.trim();
+      renderNameKindRow();
       refreshStepErrorIfShown();
     });
     $("#special-request").addEventListener("input", (e) => { state.specialRequest = e.target.value; });
@@ -560,7 +569,12 @@
       if (saved[k] === undefined) return;
       state[k] = Array.isArray(state[k]) ? (Array.isArray(saved[k]) ? saved[k].slice() : []) : saved[k];
     });
-    ["gender", "surnameMode", "style", "nameKind", "orientation"].forEach((field) => {
+    // 改成複選以前的紀錄：nameKind 是一個字串，有值就是使用者自己選的。
+    if (saved.nameKinds === undefined && saved.nameKind) {
+      state.nameKinds = [saved.nameKind];
+      state.nameKindsPicked = true;
+    }
+    ["gender", "surnameMode", "style", "orientation"].forEach((field) => {
       const row = document.querySelector('.option-row[data-field="' + field + '"]');
       if (!row) return;
       row.querySelectorAll(".option-btn").forEach((b) => b.classList.toggle("active", b.dataset.value === String(state[field])));
@@ -568,7 +582,7 @@
     $("#novel-surname-custom").value = state.surnameCustom || "";
     $("#novel-surname-custom").hidden = state.surnameMode !== "custom";
     $("#special-request").value = state.specialRequest || "";
-    updateNameKindRow();
+    renderNameKindRow();
     renderQualityRow();
     $all("#personality-row .option-btn").forEach((b) => b.classList.toggle("active", state.personalities.includes(b.dataset.value)));
     updateSurnameRandomHint();
@@ -633,7 +647,7 @@
     // （modern）切到校園青春會變成「熱血陽光」，兩者氣質完全不同調，保留選取反而是誤導使用者
     // 以為換了分類還選的是同一種方向；改分類時全部清空、要求重選，比較不會讓使用者誤會。
     state.qualities = [];
-    updateNameKindRow();
+    updateNameKinds();
     renderQualityRow();
     updateSpecialRequestHint();
     updateSurnameRandomHint();
@@ -641,27 +655,54 @@
   }
 
   // 「名字類型」只在科幻出現；換成其他分類就收起並回到「都可以」。
-  function updateNameKindRow() {
-    if (state.style !== "scifi") state.nameKind = "";
-    $("#name-kind-group").hidden = state.style !== "scifi";
-    syncOptionRows(["nameKind"]);
+  // 使用者沒自己按過類型時，姓氏是「自訂輸入」「複姓」就預選「人名」，免得抽到不加姓的代號或外星名，
+  // 以為姓氏沒套用；改回隨機或不需要就回到「都可以」。小說分類或姓氏模式改變時呼叫。
+  function updateNameKinds() {
+    if (state.style !== "scifi") state.nameKindsPicked = false;
+    if (!state.nameKindsPicked) {
+      const wantsSurname = state.surnameMode === "custom" || state.surnameMode === "compound";
+      state.nameKinds = state.style === "scifi" && wantsSurname ? ["person"] : [];
+    }
+    renderNameKindRow();
   }
 
-  // 姓氏模式的說明：隨機模式講每個分類各用哪一套姓氏庫，複姓模式講哪些分類下一頁會停用
-  // （見 disabledStylesFor）。文字放在這裡而不是寫死在 HTML，避免兩個模式共用一句話講不清楚。
+  function renderNameKindRow() {
+    $("#name-kind-group").hidden = state.style !== "scifi";
+    $all('.option-row[data-field="nameKind"] .option-btn').forEach((b) => {
+      b.classList.toggle("active", b.dataset.value ? state.nameKinds.includes(b.dataset.value) : state.nameKinds.length === 0);
+    });
+    const text = nameKindNotice(state.nameKinds, state.surnameMode, state.surnameCustom);
+    $("#name-kind-notice").textContent = text;
+    $("#name-kind-notice").hidden = !text;
+  }
+
+  // 有設姓氏、又可能抽到不加姓的代號或外星名時的說明；不需要說明時回傳空字串。
+  function nameKindNotice(kinds, mode, custom) {
+    const has = (kind) => kinds.length === 0 || kinds.includes(kind);
+    const without = [has("code") && "代號", has("alien") && "外星名"].filter(Boolean).join("和");
+    if (!without || mode === "none") return "";
+    const surname = { custom: "姓氏「" + custom + "」", compound: "複姓", random: "隨機姓氏" }[mode];
+    if (has("person")) return surname + "只會加在人名上，" + without + "不會有姓氏。";
+    if (mode === "random") return without + "不會有姓氏。";
+    return without + "不會有姓氏，前一頁選的" + surname + "用不到。想要有姓氏，請加選「人名」。";
+  }
+
+  // 姓氏模式的說明：隨機模式講每個分類各用哪一套姓氏庫，複姓模式講哪些分類下一頁會停用，
+  // 自訂輸入講科幻哪些名字不加姓；「不需要」沒有提示。停用規則見 disabledStylesFor。
+  // 文字放在這裡而不是寫死在 HTML，避免兩個模式共用一句話講不清楚。
   // 姓氏欄位在表單第 1 頁、小說分類在第 2 頁，兩者任一變動都會呼叫 updateSurnameRandomHint 更新提示。
   const SURNAME_MODE_HINTS = {
     random: "隨機姓氏會依小說分類換一套姓氏庫：古風武俠／現代都市／校園青春／懸疑驚悚／科幻抽中文姓氏，日系輕小說抽日本姓氏（如佐藤 美咲），西方奇幻抽西式家族姓氏（如 Elowen Blackwood）。科幻的代號（如凱－零七）和外星名不加姓。",
-    compound: "複姓是中文姓氏才有的概念，只套用在古風武俠／現代都市／校園青春／懸疑驚悚／科幻（科幻的代號和外星名不加姓），選「複姓」時下一頁西方奇幻／日系輕小說會停用無法點選，想要這兩類請改選「隨機」「自訂輸入」或「不需要」。",
+    compound: "複姓是中文姓氏才有的概念，只套用在古風武俠／現代都市／校園青春／懸疑驚悚／科幻，選「複姓」時下一頁西方奇幻／日系輕小說會停用無法點選，想要這兩類請改選「隨機」「自訂輸入」或「不需要」。科幻的代號（如凱－零七）和外星名不會加上姓氏。",
+    custom: "科幻的代號（如凱－零七）和外星名不會加上姓氏，其他名字都會。",
   };
 
   function updateSurnameRandomHint() {
     const hint = $("#novel-surname-random-hint");
     const compoundHint = $("#novel-surname-compound-hint");
-    const isRandomOrCompound = state.surnameMode === "random" || state.surnameMode === "compound";
     if (hint) {
-      hint.hidden = !isRandomOrCompound;
-      if (isRandomOrCompound) hint.textContent = SURNAME_MODE_HINTS[state.surnameMode];
+      hint.textContent = SURNAME_MODE_HINTS[state.surnameMode] || "";
+      hint.hidden = !hint.textContent;
     }
     // 複姓說明只在「複姓」模式、且小說分類用中文姓氏（CHINESE_SURNAME_STYLES）時顯示；
     // 西方奇幻／日系輕小說已經由上面那句提示涵蓋，兩句同時顯示會互相矛盾。
@@ -684,7 +725,7 @@
     });
     if (activeCleared) {
       state.style = "";
-      updateNameKindRow();
+      updateNameKinds();
       renderQualityRow();
       updateSpecialRequestHint();
       updateSurnameRandomHint();
@@ -952,6 +993,7 @@
     $("#novel-surname-custom").hidden = true;
     updateSurnameRandomHint();
     updateStyleAvailability();
+    updateNameKinds();
   }
 
   function clearStep2Fields() {
@@ -961,7 +1003,7 @@
     state.personalities = [];
     state.specialRequest = "";
     syncOptionRows(["style", "orientation"]);
-    updateNameKindRow();
+    updateNameKinds();
     $("#special-request").value = "";
     renderQualityRow();
     renderPersonalityRow();
