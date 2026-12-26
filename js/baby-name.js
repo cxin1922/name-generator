@@ -39,6 +39,7 @@
   const REPEAT_SAME_POSITION_ODDS = 0.3; // 放在同一個位置
   const REPEAT_OTHER_POSITION_ODDS = 0.6; // 放在另一個位置
   const MIN_PARTNERS = 30; // 有字輩或鎖定字時只剩另一個字能變，改成收滿這麼多個字；沿用 600 會把不符合寓意的字也收進來
+  const FEMALE_ENDING_ODDS = 0.2; // 選女生時，femaleEndings 的字放在名字最後一字的機率乘上這個數（仍可能出現）
 
   function createBabyCore(charsBase, babyExtra, NG) {
     // 每個字屬於哪幾個部首群組，用位元表示。只算一次，不要每批重算。
@@ -52,6 +53,34 @@
       if (found) return found;
       // 使用者輸入的字輩字若不在字庫裡，視為中性分數（不加分不扣分），仍參與組合（10.1）。
       return { char: ch, pinyin: "", gender: "neutral", tags: [], meaning: "", popularity: 3 };
+    }
+
+    // 兩字名不採用的組合：讀音對上 sounds（字有另一個讀音時兩個都比）或就是 words 裡的詞。清單在 baby-extra.json，只算一次。
+    // 不在字庫的字沒有讀音可比，不會列進來。沒有清單時（測試的小字庫、瀏覽器還留著舊資料檔）就不避開。
+    const avoidLists = babyExtra.avoidNames || { sounds: [], words: [], otherReadings: {}, femaleEndings: [] };
+    // 記成表格：第一字編號 × tableSize + 第二字編號，1 是要避開。不在字庫的字共用最後一個編號，那一格都是 0。
+    const unknownId = charsBase.chars.length;
+    const tableSize = unknownId + 1;
+    const charIds = new Map(charsBase.chars.map((c, i) => [c.char, i]));
+    const idOf = (ch) => (charIds.has(ch) ? charIds.get(ch) : unknownId);
+    const avoidTable = new Uint8Array(tableSize * tableSize);
+    const idsByReading = new Map();
+    charsBase.chars.forEach((c, i) => [c.pinyin].concat(avoidLists.otherReadings[c.char] || []).forEach((p) => {
+      if (!idsByReading.has(p)) idsByReading.set(p, []);
+      idsByReading.get(p).push(i);
+    }));
+    avoidLists.sounds.forEach((pair) => {
+      const [first, second] = pair.split(" ").map((p) => idsByReading.get(p) || []);
+      first.forEach((a) => second.forEach((b) => { avoidTable[a * tableSize + b] = 1; }));
+    });
+    avoidLists.words.join(" ").split(" ").forEach((word) => {
+      const [a, b] = Array.from(word, idOf);
+      if (a < unknownId && b < unknownId) avoidTable[a * tableSize + b] = 1;
+    });
+
+    // 這個字放在名字最後一字的機率倍率。
+    function endingOdds(ch, cond) {
+      return cond.gender === "female" && avoidLists.femaleEndings.includes(ch) ? FEMALE_ENDING_ODDS : 1;
     }
 
     // 一個字對上哪幾個選了的寓意，用位元表示：第 idx 個寓意是 1 << idx。
@@ -139,7 +168,7 @@
       const items = pool.map((ch) => ({
         ch,
         score: charInfo(ch).popularity + Math.random() * 2,
-        turn: Math.pow(Math.random(), 1 / luckOdds(ch, cond)), // 加權抽樣：由大到小取，機率就會照倍率
+        turn: Math.pow(Math.random(), 1 / (luckOdds(ch, cond) * endingOdds(ch, cond))), // 加權抽樣：由大到小取，機率就會照倍率
       })).sort((a, b) => b.score - a.score);
       return () => items.filter((x) => !memory.seen.has(x.ch) && !chosen.includes(x.ch))
         .slice(0, 60)
@@ -167,7 +196,7 @@
     // 加權抽一個字：常用度平方 × 生肖月份倍率，和這一批已選的字同部首再打折。
     function drawOne(list, cond, chosen) {
       const used = chosen.reduce((bits, ch) => bits | radicalBits.get(ch), 0);
-      const weights = list.map((ch) => Math.pow(charInfo(ch).popularity, 2) * luckOdds(ch, cond) * (radicalBits.get(ch) & used ? SAME_RADICAL_ODDS : 1));
+      const weights = list.map((ch) => Math.pow(charInfo(ch).popularity, 2) * luckOdds(ch, cond) * endingOdds(ch, cond) * (radicalBits.get(ch) & used ? SAME_RADICAL_ODDS : 1));
       let left = Math.random() * weights.reduce((sum, w) => sum + w, 0);
       const at = weights.findIndex((w) => (left -= w) < 0);
       return list[at < 0 ? list.length - 1 : at];
@@ -192,6 +221,7 @@
       const power = cond.meaningOrder.length > 0 ? 2 : 4;
       const masks = chars.map((ch) => meaningMask(ch, cond));
       const baseWeight = chars.map((ch, i) => Math.pow(pop[i], power) * luckOdds(ch, cond) * priorityOdds(masks[i]));
+      const endings = chars.map((ch) => endingOdds(ch, cond));
       const radicals = Int32Array.from(chars, (ch) => radicalBits.get(ch) || 0);
       const pinyin = chars.map((ch) => charInfo(ch).pinyin || ch);
       const sounds = new Map(); // 讀音 -> 編號，比對幾十萬個組合時比整數比字串快
@@ -246,13 +276,15 @@
       const nameOf = (code) => chars[firstOf(code)] + chars[secondOf(code)];
       const partnerOf = (code) => (secondOf(code) === fixedAt ? firstOf(code) : secondOf(code)); // 固定字以外的那個字
       const charIndex = new Map(chars.map((ch, i) => [ch, i]));
+      const ids = Int32Array.from(chars, idOf);
+      const isAvoided = (code) => avoidTable[ids[firstOf(code)] * tableSize + ids[secondOf(code)]] === 1;
       const chosen = [];
       const batchUses = new Array(n).fill(0);
       const spreadOdds = [new Float64Array(n).fill(1), new Float64Array(n).fill(1)]; // 每個字放第一字、第二字的分散倍率，見 spreadRadicals
       let pairWeight = new Float64Array(0); // draw 的暫存，同一批的 5 次共用
 
-      // 前 depth 層裡還沒看過、這一批也還沒選的組合。
-      function unseen(depth, strict) {
+      // 前 depth 層裡還沒看過、這一批也還沒選的組合。avoiding：不收要避開的。
+      function unseen(depth, strict, avoiding) {
         const seenCodes = new Set(chosen.map((c) => c.code));
         memory.seen.forEach((name) => {
           const [a, b] = Array.from(name);
@@ -261,7 +293,7 @@
         const codes = [];
         for (let k = 0; k < depth; k++) {
           const list = layer(k, strict);
-          for (let x = 0; x < list.length; x++) if (!seenCodes.has(list[x])) codes.push(list[x]);
+          for (let x = 0; x < list.length; x++) if (!seenCodes.has(list[x]) && !(avoiding && isAvoided(list[x]))) codes.push(list[x]);
         }
         return codes;
       }
@@ -278,7 +310,7 @@
         });
       }
 
-      // 加權抽一個：權重＝（兩字常用度相乘）的平方（沒選寓意時 4 次方）× 兩字的生肖月份倍率與寓意排序，兩字同部首或和同批前面的名字同部首再打折，字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
+      // 加權抽一個：權重＝（兩字常用度相乘）的平方（沒選寓意時 4 次方）× 兩字的生肖月份倍率與寓意排序，兩字同部首或和同批前面的名字同部首再打折，選女生時特定的字放第二字也打折，字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
       // need：名字一定要帶到的寓意（位元），0 是不限。
       function draw(codes, distinct, need) {
         const weightFirst = new Float64Array(n); // 這個字放第一字的權重
@@ -289,7 +321,7 @@
           const uses = (memory.charUses.get(chars[i]) || 0) + batchUses[i];
           const weight = baseWeight[i] * Math.pow(0.5, Math.min(uses, 60)); // 上限只是避免小到變成 0
           weightFirst[i] = weight * spreadOdds[0][i];
-          weightSecond[i] = weight * spreadOdds[1][i];
+          weightSecond[i] = weight * spreadOdds[1][i] * endings[i];
         }
         const size = codes.length;
         if (pairWeight.length < size) pairWeight = new Float64Array(size);
@@ -337,7 +369,7 @@
         }
       }
 
-      // 起始層數：收滿門檻為止（看過的也算在內，所以同樣條件的候選範圍固定）。
+      // 起始層數：收滿門檻為止（看過的和要避開的也算在內，所以同樣條件的候選範圍固定）。
       let firstDepth = 0;
       for (let count = 0; firstDepth < layerScores.length && count < (fixed ? MIN_PARTNERS : MIN_CANDIDATES); firstDepth++) {
         const codes = layer(firstDepth, true);
@@ -346,13 +378,23 @@
 
       // 抽不滿時依序放寬：同一批可以重複用字 → 不限常用度與同音 → 再收下一層。
       // （次數減半只影響機率、不會擋掉任何組合，所以不必另外放寬。）
-      function fillWithRelaxing() {
+      function fillLayers(avoiding) {
         for (let depth = firstDepth; depth <= layerScores.length && chosen.length < BATCH_SIZE; depth++) {
-          const codes = unseen(depth, true);
+          const codes = unseen(depth, true, avoiding);
           fill(codes, true);
           fill(codes, false);
-          if (chosen.length < BATCH_SIZE) fill(unseen(depth, false), false);
+          if (chosen.length < BATCH_SIZE) fill(unseen(depth, false, avoiding), false);
         }
+      }
+
+      // 避開後全部的組合還湊不滿一批，才拿要避開的來補；只是看完一輪的話不放寬，照下面重新起算。
+      function fillWithRelaxing() {
+        fillLayers(true);
+        if (chosen.length < BATCH_SIZE && usableCount() < BATCH_SIZE) fillLayers(false);
+      }
+
+      function usableCount() {
+        return layerScores.reduce((sum, score, k) => sum + layer(k, false).filter((code) => !isAvoided(code)).length, 0);
       }
 
       fillWithRelaxing();

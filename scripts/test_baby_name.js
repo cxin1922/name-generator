@@ -1,6 +1,6 @@
 /*
-  寶寶取名的抽字測試（2026-12-25）。
-  用法（從專案根目錄執行，需要 Node.js，約 20 秒跑完；和其他測試同時跑會更久）：
+  寶寶取名的抽字測試（2026-12-25，2026-12-26 加避開規則）。
+  用法（從專案根目錄執行，需要 Node.js，約 40 秒跑完；和其他測試同時跑會更久）：
     node scripts/test_baby_name.js          全部通過才會印「全部通過」
     node scripts/test_baby_name.js --show   另外印出每個「性別 × 寓意」連抽 10 次的用字統計
   做法：抽出 js/baby-name.js 的 BABY-CORE（不碰網頁）與 js/shared.js 直接執行。
@@ -57,6 +57,13 @@ function batches(c, locks, count, mem, useCore) {
 const info = (ch) => core.charInfo(ch);
 const plainPair = (a, b) => a !== b && Math.max(info(a).popularity, info(b).popularity) >= 4 &&
   Math.min(info(a).popularity, info(b).popularity) >= 2 && info(a).pinyin !== info(b).pinyin;
+
+// 避開的名字：讀音組合（字有兩種讀音時任一種對上就算）或一般詞語。和 baby-name.js 分開寫，才驗得出漏擋。
+const AVOID = Object.assign({ sounds: [], words: [], otherReadings: {}, femaleEndings: [] }, EXTRA.avoidNames);
+const avoidSounds = new Set(AVOID.sounds);
+const avoidWords = new Set(AVOID.words.join(" ").split(" "));
+const readings = (ch) => [info(ch).pinyin].concat(AVOID.otherReadings[ch] || []);
+const avoided = (nm) => avoidWords.has(nm) || readings(nm[0]).some((a) => readings(nm[1]).some((b) => avoidSounds.has(a + " " + b)));
 
 // 自編小字庫：[字, 常用度, 寓意, 拼音]
 const mini = (list, extra) => createBabyCore({ chars: list.map(([char, popularity, tags, pinyin]) => ({ char, popularity, tags, pinyin: pinyin || char, gender: "neutral", meaning: "" })) }, extra || EXTRA, NG);
@@ -530,6 +537,91 @@ const LIMIT = (gender, key) => (key === "" ? [85, 4] : gender === "female" && ke
   if (SHOW) console.log("男 單字 勇敢、堅毅：一批抽到「毅」" + (yi * 100).toFixed(1) + "%");
 }
 
+// ---------- 避開規則：讀音與一般詞語不採用、女生結尾降低機率 ----------
+{
+  const known = new Set(BASE.chars.flatMap((c) => readings(c.char)));
+  ok(AVOID.sounds.length === 299 && avoidWords.size === 929 && AVOID.femaleEndings.join("") === "力勁奮銳廷德霖佑祐", "避開清單的數量不對", [AVOID.sounds.length, avoidWords.size, AVOID.femaleEndings]);
+  ok(AVOID.sounds.every((p) => p.split(" ").length === 2 && p.split(" ").every((x) => known.has(x))), "避開的讀音寫法和字庫對不上", AVOID.sounds.filter((p) => !p.split(" ").every((x) => known.has(x))));
+  ok(Array.from(avoidWords).every((w) => Array.from(w).length === 2 && Array.from(w).every((ch) => info(ch).pinyin)), "避開的詞語要是字庫裡的兩個字");
+
+  // 固定第一字，把配得出來的名字全部抽過一輪，看名單裡有沒有
+  const everyName = new Map();
+  const reachable = (nm) => {
+    if (!everyName.has(nm[0])) {
+      const lock = { surname: null, given: { char: nm[0], pos: 0 } };
+      const m = memory();
+      const all = new Set();
+      for (let r; !(r = core.pickNames(cond({}), lock, m)).exhausted;) names(r).forEach((x) => all.add(x));
+      everyName.set(nm[0], all);
+    }
+    return everyName.get(nm[0]).has(nm);
+  };
+  "怡菁 宜菁 惠茵 夢怡 孟怡 奕寅 晴鈺 建仁 宸柏 玥菁 岳菁 亞洲 音樂".split(" ").forEach((nm) => ok(!reachable(nm), "這個名字要避開", nm));
+  "臻駿 楠薇 馥欣 舒璃 涵修 岳青 玥青 岳志 庭芷 沐妤 欣涵 皓傑 宸綸 宸墨 詩玲 麗卿 俊傑 文靜 怡然 安和 天成 昇華 全福 春雨 文成 建功 安好 清朗 天亮 向陽".split(" ")
+    .forEach((nm) => ok(reachable(nm), "這個名字不能被避開", nm));
+
+  // 大量抽樣：不出現清單內的名字，每批照樣 5 個不重複
+  const sample = (c, rounds, useCore) => Array.from({ length: rounds }, () => batches(c, null, 5, null, useCore)).flat();
+  const clean = (r, what) => r.forEach((b) => {
+    const list = names(b);
+    ok(list.length === 5 && new Set(list).size === 5, "避開之後每批仍要 5 個不重複的名字", [what, list]);
+    ok(!list.some(avoided), "抽到要避開的名字", [what, list.filter(avoided)]);
+  });
+  ["male", "female", "unisex"].forEach((gender) => [""].concat(TAGS).forEach((t) => clean(sample(cond({ gender, meaningOrder: t ? [t] : [] }), t ? 10 : 4), [gender, t])));
+
+  // 字輩、鎖定：照樣避開，照樣抽滿
+  ["庭", "詩", "志", "岳", "廷", "力", "沐", "怡", "夢", "建", "柏", "亞", "乂"].forEach((ch) => ["male", "female"].forEach((gender) => {
+    clean(batches(cond({ gender, useGenerationChar: true, generationChar: ch }), null, 10), ["字輩", ch, gender]);
+    [null, 0, 1].forEach((pos) => clean(batches(cond({ gender, meaningOrder: ["平安"] }), { surname: null, given: { char: ch, pos } }, 6), ["鎖定", ch, pos, gender]));
+  }));
+
+  // 放寬：含固定字的名字全部要避開時照樣給滿；只剩幾個能用時先給那幾個，再放寬補滿
+  const lib = (words) => ({ charRadicalGroups: {}, zodiacs: [], monthTagBonus: {}, avoidNames: { sounds: [], words: [words], otherReadings: {}, femaleEndings: [] } });
+  const eight = Array.from("甲乙丙丁戊己庚辛", (ch) => [ch, 5, ["智慧"]]);
+  const pairsOf = (ch, others) => Array.from(others).flatMap((x) => [ch + x, x + ch]);
+  const locked = { surname: null, given: { char: "甲", pos: null } };
+  [["字輩", cond({ useGenerationChar: true, generationChar: "甲" }), null], ["鎖定", cond({}), locked]].forEach(([what, c, lock]) => {
+    const none = batches(c, lock, 2, null, mini(eight, lib(pairsOf("甲", "乙丙丁戊己庚辛").join(" "))));
+    ok(none.every((b) => b.chosen.length === 5 && !b.exhausted) && new Set(none.flatMap(names)).size === 10, "全部要避開時要放寬，照樣抽滿不重複", [what, none.map(names)]);
+    const some = batches(c, lock, 1, null, mini(eight, lib(pairsOf("甲", "丙丁戊己庚辛").join(" "))));
+    ok(names(some[0]).length === 5 && names(some[0]).filter((nm) => nm.includes("乙")).length === 2, "能用的名字不夠時要先用完，再放寬補滿", [what, names(some[0])]);
+    const m = memory(); // 還有 6 個能用：看完一輪要重新起算，不能改給要避開的
+    const words = pairsOf("甲", "戊己庚辛");
+    const loop = batches(c, lock, 4, m, mini(eight, lib(words.join(" "))));
+    ok(loop.every((b) => b.chosen.length === 5 && !names(b).some((nm) => words.includes(nm))) && loop.some((b) => b.exhausted), "還有名字能用時不能放寬", [what, loop.map(names)]);
+  });
+
+  // 女生結尾：只有選女、放在最後一字、又不是固定字時 ×0.2
+  const soft = mini([["甲", 5, ["智慧"]], ["乙", 5, ["智慧"]], ["丙", 5, ["智慧"]]], Object.assign(lib(""), { avoidNames: { sounds: [], words: [], otherReadings: {}, femaleEndings: ["乙"] } }));
+  const firstName = (o, lock, f) => { let n = 0; for (let i = 0; i < 6000; i++) n += f(names(soft.pickNames(cond(o), lock || noLock, memory()))[0]) ? 1 / 6000 : 0; return n; };
+  const ends = (nm) => nm[1] === "乙";
+  near(firstName({ gender: "female" }, null, ends), 0.4 / 4.4, "女生結尾要 ×0.2");
+  near(firstName({ gender: "female" }, null, (nm) => nm[0] === "乙"), 2 / 4.4, "女生結尾的字放第一字不受影響");
+  near(firstName({ gender: "male" }, null, ends), 1 / 3, "男生不受女生結尾影響");
+  near(firstName({}, null, ends), 1 / 3, "不限性別不受女生結尾影響");
+  near(firstName({ gender: "female" }, { surname: null, given: { char: "乙", pos: null } }, ends), 1 / 2, "鎖定的字不受女生結尾影響");
+  near(firstName({ gender: "female", useGenerationChar: true, generationChar: "乙" }, null, ends), 1 / 2, "字輩不受女生結尾影響");
+  near(firstName({ gender: "female", useGenerationChar: true, generationChar: "甲" }, null, ends), 0.2 / 3.2, "有字輩時另一個字仍適用女生結尾");
+  near(firstName({ gender: "female", nameLength: 1 }, null, (nm) => nm === "乙"), 0.2 / 2.2, "單字名也適用女生結尾");
+  near(firstName({ gender: "female", nameLength: 1, meaningOrder: ["智慧"] }, null, (nm) => nm === "乙"), 0.2 / 2.2, "單字名也適用女生結尾");
+
+  // 真的字庫：和拿掉女生結尾清單的版本比
+  const without = createBabyCore(BASE, Object.assign({}, EXTRA, { avoidNames: Object.assign({}, AVOID, { femaleEndings: [] }) }), NG);
+  const rateOf = (gender, useCore) => {
+    const all = ["勇敢", "堅毅", "富貴", "善良"].flatMap((t) => sample(cond({ gender, meaningOrder: [t] }), 20, useCore)).flatMap(names);
+    return all.filter((nm) => "力勁奮銳廷德霖佑祐".includes(nm[1])).length / all.length;
+  };
+  const [on, off] = [rateOf("female"), rateOf("female", without)];
+  ok(on > 0 && on < off * 0.5, "女生結尾的字要明顯變少但仍抽得到", [on, off]);
+  ["male", "unisex"].forEach((gender) => {
+    const from = seed;
+    const a = rateOf(gender);
+    seed = from;
+    ok(a === rateOf(gender, without), "男生、不限性別不受女生結尾影響", gender);
+  });
+  if (SHOW) console.log("女生結尾 9 字：" + (off * 100).toFixed(1) + "% → " + (on * 100).toFixed(1) + "%");
+}
+
 // ---------- 頁面示範卡：字義和字庫相同，而且在標示的條件下抽得到 ----------
 {
   const demos = read("baby-name", "index.html").split('<p class="hero-demo-label">').slice(1);
@@ -551,6 +643,7 @@ const LIMIT = (gender, key) => (key === "" ? [85, 4] : gender === "female" && ke
       ok(card.slice(1, 3) === chars.join(""), "示範卡名字和字義對不上", chars);
       let hit = !gen && candidates(c).has(chars.join(""));
       for (let i = 0; gen && !hit && i < 400; i++) hit = names(core.pickNames(c, noLock, memory())).includes(chars.join(""));
+      ok(!avoided(chars.join("")), "示範卡的名字在避開清單裡", chars.join(""));
       ok(hit, "示範卡的名字在標示條件下抽不到", [label, chars.join("")]);
     });
   });
