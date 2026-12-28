@@ -540,7 +540,7 @@ const LIMIT = (gender, key) => (key === "" ? [85, 4] : gender === "female" && ke
 // ---------- 避開規則：讀音與一般詞語不採用、女生結尾降低機率 ----------
 {
   const known = new Set(BASE.chars.flatMap((c) => readings(c.char)));
-  ok(AVOID.sounds.length === 299 && avoidWords.size === 929 && AVOID.femaleEndings.join("") === "力勁奮銳廷德霖佑祐", "避開清單的數量不對", [AVOID.sounds.length, avoidWords.size, AVOID.femaleEndings]);
+  ok(AVOID.sounds.length === 299 && avoidWords.size === 931 && AVOID.femaleEndings.join("") === "力勁奮銳廷德霖佑祐", "避開清單的數量不對", [AVOID.sounds.length, avoidWords.size, AVOID.femaleEndings]);
   ok(AVOID.sounds.every((p) => p.split(" ").length === 2 && p.split(" ").every((x) => known.has(x))), "避開的讀音寫法和字庫對不上", AVOID.sounds.filter((p) => !p.split(" ").every((x) => known.has(x))));
   ok(Array.from(avoidWords).every((w) => Array.from(w).length === 2 && Array.from(w).every((ch) => info(ch).pinyin)), "避開的詞語要是字庫裡的兩個字");
 

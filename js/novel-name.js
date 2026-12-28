@@ -137,14 +137,15 @@
   const MIN_CANDIDATES = 600; // 從最符合條件的一層開始收，收滿這麼多個組合就停
   const MIN_PARTNERS = 30; // 鎖定字時只剩另一個字能變，改成收滿這麼多個字；沿用 600 會把不符合條件的字也收進來
 
-  // 有兩種情形會以一個氣質當「主氣質」，改用混搭的抽法：選了「精明權謀」（字多半偏暗），或選女生又選了「江湖俠客」（字多半剛硬）。
-  // 兩個字都用這種字不像人名，所以多數名字改成「一個主氣質的字＋一個常見名字用字」。兩個都選時主氣質是精明權謀，江湖俠客算其他條件。
+  // 有三種情形會以一個氣質當「主氣質」，改用混搭的抽法：選了「精明權謀」（字多半偏暗）、選女生又選了「江湖俠客」（字多半剛硬）、選了「理性推理」（字多半抽象）。
+  // 兩個字都用這種字不像人名，所以多數名字改成「一個主氣質的字＋一個常見名字用字」。同時符合時依上面的順序取一個，其餘算其他條件。
   // 常見名字用字＝不帶主氣質、有寓意、常用度 4 以上。沒有主氣質時照一般抽法。
   const SCHEME = "cunning_scheming";
   const FIERCE = "fierce_bold";
   const isFierceGirl = (cond) => cond.gender === "female" && cond.qualities.includes(FIERCE);
-  const leadOf = (cond) => (cond.qualities.includes(SCHEME) ? SCHEME : isFierceGirl(cond) ? FIERCE : "");
-  const LEAD_SHARE = { mixed: 2, both: 1 }; // 混搭與兩字都是主氣質的字的比例，先照這個決定要哪一種，再從裡面抽
+  const RATIONAL = "rational_precise";
+  const leadOf = (cond) => (cond.qualities.includes(SCHEME) ? SCHEME : isFierceGirl(cond) ? FIERCE : cond.qualities.includes(RATIONAL) ? RATIONAL : "");
+  const LEAD_MIXED = { [SCHEME]: 2, [FIERCE]: 2, [RATIONAL]: 4 }; // 混搭是「兩字都是主氣質的字」的幾倍，先照這個比例決定要哪一種，再從裡面抽
   // 選了精明權謀時不出的組合：前一段是現成的詞，後一段是諧音不好（例如「樞棋」像輸棋、「深蘊」像身孕）。
   const SCHEME_AVOID = new Set((
     "周瑜 傾家 傾心 圖文 圖書 圖畫 圖謀 圖鑑 圖騰 平衡 平權 均衡 均權 君權 強權 航權 品鑑 巧妙 巧言 奇妙 奇巧 奇景 奇觀 奇偉 奇珍 奇文 奇志 奇策 奇謀 希奇 " +
@@ -170,7 +171,27 @@
     "蔚勁 念荊 念旌 蔚荊 蔚旌 棠炘 文銳 雯銳 力如 力儒 苡荊 以荊 苡旌 以旌 勁然 靖燃 靜燃 啟飛 飛梓 烈寧 烈凝 詠馳 玉馳 昱馳 鈺馳 毓馳 景翎 景凌 玥奮 躍奮 越奮 蓓奮 莘奮 騫明 騫茗 躍蔚 越蔚 躍吉 越吉 驍詩 驍樺 驍吉 驍妍 驍言 " +
     "筱炘 凌如 翎如 詩勁 力瑋 力緯 岱子 馳子 心爽 雅力"
   ).split(" "));
-  const LEAD_AVOID = { [SCHEME]: SCHEME_AVOID, [FIERCE]: FIERCE_AVOID };
+
+  // 主氣質是理性推理時不出的組合：現成的詞、諧音不好或連起來像片語。和下面兩項一樣由 docs/research/novel-name/rational/ 的 tsv 決定，build.py 會核對。
+  const RATIONAL_AVOID = new Set((
+    "肅慎 立政 謹肅 倫紀 程子 書理 憲書 政海 航政 紀德 微觀 佐理 依循 俊敏 倫序 儀範 凝思 吉達 品理 啟明 啟智 善政 妙方 妙理 安詳 宏達 宣明 容觀 寧靜 平明 平準 廉宜 廉政 廉明 廉潔 弈棋 德政 心智 心靜 思維 恬靜 慎思 慎言 慎微 憬然 憲政 懿範 捷音 文思 文理 文靜 方子 方家 方音 明君 明德 明志 明文 明晨 明晰 明智 明朗 明澈 明理 明達 明鑑 昭明 景觀 智勇 智士 智識 曉星 清明 清晰 清曉 清湛 清澄 湛然 澄心 澄明 " +
+    "澄澈 理家 理容 真詮 睿智 知曉 知言 福慧 秉承 穎敏 穎秀 端子 端方 端然 端緒 端雅 端麗 緒言 籌建 聰慧 聰明 聰穎 肅靜 衡平 觀海 言明 詩律 詳文 詳明 謹言 賢哲 賢慧 賢明 賢達 達德 達理 達識 銳敏 銳志 銳士 雲端 靈慧 靜心 靜美 靜言 音準 騰達 卓識 德律 依序 倫理 周書 品鑑 哲理 唯識 啟程 均勻 均衡 安靜 宏觀 家政 平均 平方 平衡 平靜 序文 序言 建政 心律 心思 心理 心緒 思念 思緒 擇吉 敏捷 敏銳 方士 方志 方言 " +
+    "明亮 明星 明知 明言 智慧 棋品 棋子 棋藝 樂律 樂理 樂觀 清廉 清澈 清理 清靜 準星 澄清 理念 理智 真理 真知 知心 知識 知青 知音 立憲 立方 端陽 範文 紀元 紀念 美觀 聰敏 航程 衡陽 觀念 觀音 詩序 語序 達成 達觀 遠方 遠程 雅觀 靈敏 靜觀 音律 音程 韻律 觀書 詳言 詳和 詳安 研文 棋書 棋言 知理 知書 知恩 睿知 思慎 靜思 靜音 靜和 觀心 觀星 觀雲 觀美 觀雪 擇善 擇言 清慎 敏言 曉以 緒文 智語 方心 方陽 方信 周知 " +
+    "周瑜 周嘉 周明 家紀 秉文 秉心 詮言 達文 達安 達雅 達心 信達 文達 書達 棋文 澄海 思理 理思 明思 智思 端言 律言 律書 律文 籌書 籌思 銳智 英銳 銳文 捷書 言律 言序 言紀 衡文 文衡 諳然 語詳 詳夢 詳平 詳慎 吉詳 文詳 律詩 弈蔚 棋士 淇識 琦識 祺識 琪識 微鑑 唯鑑 薇鑑 維鑑 婕識 捷識 傑識 杰識 潔識 陽緯 揚緯 陽聰 揚聰 詩明 詩智 詩縝 詩識 詩聰 詩綜 詩理 晏識 諺識 晶棋 菁棋 捷和 煜識 鈺識 昱識 玉識 毓識 青識 " +
+    "清識 倫憲 晰笙 晰昇 璃弈 亭智 庭智 廷智 婷智 祐智 宥智 侑智 佑智 熙範 溪範 希範 晞範 晉紀 慎妍 菲理 霏理 慧茵 慧音 慧璐 盛範 晟範 媛研 紀媛 紀笙 紀昇 紀品 瑤研 漢縝 翰縝 瀚縝 識瑾 識秉 士秉 識士 士識 夏鑑 笙竣 昇竣 吉縝 綜煜 綜鈺 綜昱 綜玉 綜毓 濤弈 濤範 冠範 平憬 晰羿 晰弈 晰奕 晰懿 晰亦 晰逸 晰熠 晰藝 晰毅 熙弈 犀弈 溪弈 希弈 晞弈 晰洛 籌迪 籌媛 迪識 迪弈 範羿 範弈 範奕 範懿 範亦 範逸 範熠 範藝 " +
+    "範毅 範晉 範惠 範慧 範卉 範婉 範和 樺秉 皓捷 澔捷 昊捷 浩捷 涵湛 晗湛 海研 健明 鑑明 鑑茗 鑑銘 建明 鑑渝 鑑妤 鑑榆 鑑瑜 捷斐 捷媛 捷煜 捷鈺 捷昱 捷玉 捷毓 紀渝 紀妤 紀榆 紀瑜 晉範 晉識 吉政 晶研 菁研 廉渝 廉妤 廉榆 廉瑜 璃鑑 璃晰 璃識 理渝 理妤 理榆 理瑜 楠觀 楠識 詮詩 銓詩 棋渝 棋妤 棋榆 棋瑜 青鑑 清鑑 啟廉 啟識 啟詳 識煜 識鈺 識昱 識玉 識毓 識棠 識言 識妍 識羿 識弈 識奕 識懿 識亦 識逸 識熠 識藝 " +
+    "識毅 詩衡 詩捷 詩靜 詩詮 詩銓 詩慎 詩憲 詩研 詩弈 詩臻 思濤 蔚靜 蔚研 蔚政 微範 唯範 薇範 維範 微紀 唯紀 薇紀 維紀 微憲 唯憲 薇憲 維憲 緯渝 緯妤 緯榆 緯瑜 婉範 夏範 賢範 憲秉 軒湛 瑄湛 宣湛 萱湛 玥秉 樂秉 晏湛 諺湛 耀範 研政 言政 妍政 燁湛 羿紀 弈紀 奕紀 懿紀 亦紀 逸紀 熠紀 藝紀 毅紀 宜範 怡範 宜研 儀研 怡研 宜智 儀智 怡智 煜憬 鈺憬 昱憬 玉憬 毓憬 韻棋 渝鑑 妤鑑 榆鑑 瑜鑑 渝範 妤範 榆範 瑜範 渝棋 " +
+    "妤棋 榆棋 瑜棋 渝識 妤識 榆識 瑜識 渝緯 妤緯 榆緯 瑜緯 渝憲 妤憲 榆憲 瑜憲 茵慧 音慧 茵思 音思 茵穎 音穎 湛範 湛福 湛莉 湛麗 湛立 知璃 擇楠 柏秉 熙識 溪識 希識 晞識 惠縝 慧縝 卉縝 廉子 廉梓 觀思 方棠 羿識 弈識 弈士 奕識 懿識 亦識 逸識 熠識 藝識 毅識 羿知 弈之 弈知 奕知 懿知 亦知 逸知 熠知 藝知 毅知 弈煜 弈鈺 弈昱 弈玉 弈毓 識菲 識霏 笙理 昇理 莘紀 馨紀 芯紀 欣紀 歆紀 心紀 曉健 曉鑑 曉建 筱鑑 捷之 " +
+    "碩觀 茵擇 音擇 識靈 文銳 夏捷 周喆 楓觀 雯銳 家觀 觀家 品準 準品 佐士 士準 佐海 循宣 識祐 鑑英 知端 端知 緯唯 維緯 明識 智祥 倫程 心慎 慎心 思信 緒志 均佑 序知 犀知 籌文 德研 智儒 儒曉 強曉 緒強 緯強 暉曉 祥詮 福棋 慎福 慎康 康慎 思擇 均以 以均 肅臻 臻筑 筑詮 律海 律智 智律 律臻 娜序 序娜 研曉 捷籌 籌捷 樂紀 紀樂 縝樂 樂縝 立澈 立準 準立 臻達 達臻 臻知 知臻 臻慎 慎臻 臻縝 縝臻 觀邦 邦觀 秉擇 擇秉 " +
+    "秉唯 秉均 均秉 均政 政均 盛曉 慎羽 羽慎 諳濤 諳樂 樂諳 諳聰 聰諳 識榛 識凱 識淑 耀識 鵬識 擇家 家擇 棋樺 弈亞 弈冠 冠弈 憲緒 緒憲 子籌 吉籌 均詳 詳均 均綜 綜均 亞詳 亞謹 然曉 律妙 妙律 品思 緒律 律緒 勻志 籌靖 捷亞 慎潤 勻亞 識青 祐端 識秀 律宏 平諳"
+  ).split(" "));
+  // 兩個字都在這組時像詞語片段，也不出。
+  const RATIONAL_ABSTRACT = new Set("理識慎擇縝籌序緯律紀方程銳研諳範準循觀鑑棋周綜詮銓犀謹");
+  // 主氣質是理性推理、選女生時，這些字偏硬或像姓氏，機率乘上這個倍率；使用者鎖定的字不受影響。
+  const RATIONAL_SOFTEN = { 犀: 0.2, 均: 0.3, 方: 0.3, 程: 0.3, 周: 0.3, 紀: 0.3, 律: 0.3, 銳: 0.3, 序: 0.3, 緯: 0.3, 籌: 0.3, 識: 0.3 };
+
+  const LEAD_AVOID = { [SCHEME]: SCHEME_AVOID, [FIERCE]: FIERCE_AVOID, [RATIONAL]: RATIONAL_AVOID };
+  const isAvoided = (lead, a, b) => LEAD_AVOID[lead].has(a + b) || (lead === RATIONAL && RATIONAL_ABSTRACT.has(a) && RATIONAL_ABSTRACT.has(b));
 
   // 選女生又選了江湖俠客時另外開放的男字：女俠也常用這些字，但女生選其他氣質時不適合，所以只在這個條件開放，字庫的 gender 不改。
   const FIERCE_OPEN = new Set("烈翔馳騁翱毅燃躍驍");
@@ -228,12 +249,13 @@
       const fixedAt = fixed ? chars.push(fixed) - 1 : -1;
       const n = chars.length;
       const pop = chars.map((ch) => charInfo(ch).popularity);
-      const baseWeight = chars.map((ch, i) => pop[i] * orientationOdds(ch, cond));
+      const lead = leadOf(cond);
+      const soften = lead === RATIONAL && cond.gender === "female" ? RATIONAL_SOFTEN : {};
+      const baseWeight = chars.map((ch, i) => pop[i] * orientationOdds(ch, cond) * (soften[ch] || 1));
       const pinyin = chars.map((ch) => charInfo(ch).pinyin || ch);
 
       // 有主氣質時（候選字裡一個主氣質的字都沒有就照一般抽法）：每個名字至少一個主氣質的字，
       // 其他選了的氣質與性格看兩個字合起來涵蓋幾項，涵蓋越多的層越先出。needs 的每個位元代表一項。
-      const lead = leadOf(cond);
       const isLead = chars.map((ch) => (charInfo(ch).qualityTags || []).includes(lead));
       const useLead = isLead.includes(true);
       const others = cond.qualities.filter((q) => q !== lead).concat(cond.personalities);
@@ -256,7 +278,7 @@
           return isLead[j] ? Math.max(pop[i], pop[j]) >= 3 : pop[i] >= 2 && isCommon[j];
         };
         const add = (i, j, missing) => {
-          if (LEAD_AVOID[lead].has(chars[i] + chars[j])) return;
+          if (isAvoided(lead, chars[i], chars[j])) return;
           if (!fixed || NG.charsMatchGivenLock(locks, [chars[i], chars[j]])) out[missing].push(i * n + j);
         };
         for (let i = 0; i < n; i++) {
@@ -341,8 +363,8 @@
       }
       const firstLayers = (depth, strict) => layerScores.slice(0, depth).map((s, k) => layer(k, strict));
 
-      // 加權抽一個：權重＝兩字常用度相乘 × 兩字的情感取向倍率，字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
-      // 有主氣質時，混搭與兩字都是主氣質的字各自的總權重先調成 LEAD_SHARE 的比例；其中一種沒有了就全部由另一種出。
+      // 加權抽一個：權重＝兩字常用度相乘 × 兩字的情感取向倍率（理性推理的女生再乘 RATIONAL_SOFTEN），字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
+      // 有主氣質時，混搭與兩字都是主氣質的字各自的總權重先調成 LEAD_MIXED 的比例；其中一種沒有了就全部由另一種出。
       function draw(codes, distinct) {
         const weight = new Float64Array(n);
         for (let i = 0; i < n; i++) {
@@ -363,7 +385,7 @@
           weightOf = (code) => {
             const w = rawWeight(code);
             const kind = kindOf(code);
-            return w && (w / sum[kind]) * LEAD_SHARE[kind];
+            return w && (w / sum[kind]) * (kind === "mixed" ? LEAD_MIXED[lead] : 1);
           };
         }
         let total = 0;

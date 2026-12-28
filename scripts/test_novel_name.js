@@ -1,6 +1,6 @@
 /*
   小說取名的抽名字測試：漢字類（古風武俠、現代都市、校園青春、懸疑驚悚）與姓名庫類（西方奇幻、日系輕小說、科幻）（2026-12-25）。
-  用法（從專案根目錄執行，需要 Node.js，約 1 分鐘跑完）：
+  用法（從專案根目錄執行，需要 Node.js，約 3 分鐘跑完）：
     node scripts/test_novel_name.js          全部通過才會印「全部通過」
     node scripts/test_novel_name.js --show   另外印出每個「性別 × 氣質或性格」連抽 10 次的用字統計
   做法：抽出 js/novel-name.js 的 NOVEL-CORE（不碰網頁）與 js/shared.js 直接執行，寫法同 test_baby_name.js。
@@ -75,11 +75,14 @@ const FIERCE = "fierce_bold";
 const OPENED = Array.from("烈翔馳騁翱毅燃躍驍");
 const genderOk = (x, c) => c.gender === "unisex" || [c.gender, "neutral"].includes(x.gender) || (c.gender === "female" && c.qualities.includes(FIERCE) && OPENED.includes(x.char));
 
-// 主氣質：選了精明權謀，或女生選了江湖俠客（兩個都選時是精明權謀）。有主氣質時改用混搭的抽法。
+// 主氣質：依序是精明權謀、女生的江湖俠客、理性推理，取第一個符合的。有主氣質時改用混搭的抽法。
 const SCHEME = "cunning_scheming";
-const leadOf = (c) => (c.qualities.includes(SCHEME) ? SCHEME : c.gender === "female" && c.qualities.includes(FIERCE) ? FIERCE : "");
+const RATIONAL = "rational_precise";
+const leadOf = (c) => (c.qualities.includes(SCHEME) ? SCHEME : c.gender === "female" && c.qualities.includes(FIERCE) ? FIERCE : c.qualities.includes(RATIONAL) ? RATIONAL : "");
 const avoidOf = (name) => new Function(src.match(new RegExp("const " + name + " = [\\s\\S]*?;\\n"))[0] + "return " + name + ";")();
-const AVOIDS = { [SCHEME]: avoidOf("SCHEME_AVOID"), [FIERCE]: avoidOf("FIERCE_AVOID") };
+const AVOIDS = { [SCHEME]: avoidOf("SCHEME_AVOID"), [FIERCE]: avoidOf("FIERCE_AVOID"), [RATIONAL]: avoidOf("RATIONAL_AVOID") };
+const ABSTRACT = Array.from("理識慎擇縝籌序緯律紀方程銳研諳範準循觀鑑棋周綜詮銓犀謹"); // 理性推理：兩個字都在這組就不出（和程式各寫一份）
+const isAvoided = (lead, nm) => AVOIDS[lead].has(nm) || (lead === RATIONAL && Array.from(nm).every((ch) => ABSTRACT.includes(ch)));
 const AVOID = AVOIDS[SCHEME];
 const isLead = (ch, lead) => info(ch).qualityTags.includes(lead);
 const isCommonFor = (ch, lead) => !isLead(ch, lead) && info(ch).tags.length > 0 && info(ch).popularity >= 4;
@@ -93,7 +96,7 @@ function leadPairs(c) {
   const all = new Map();
   const mixed = (a, b) => isLead(a, lead) && info(a).popularity >= 2 && isCommonFor(b, lead);
   const strong = pool.filter((ch) => isLead(ch, lead));
-  const add = (a, b) => { if (!AVOIDS[lead].has(a + b) && info(a).pinyin !== info(b).pinyin && (mixed(a, b) || mixed(b, a) || (isLead(a, lead) && isLead(b, lead) && goodPair(a, b)))) all.set(a + b, missingOf(a + b, c)); };
+  const add = (a, b) => { if (!isAvoided(lead, a + b) && info(a).pinyin !== info(b).pinyin && (mixed(a, b) || mixed(b, a) || (isLead(a, lead) && isLead(b, lead) && goodPair(a, b)))) all.set(a + b, missingOf(a + b, c)); };
   strong.forEach((a) => pool.forEach((b) => { add(a, b); add(b, a); }));
   return all;
 }
@@ -278,17 +281,17 @@ const limitOf = (gender, key) => (key === "" ? [90, 4] : NARROW[gender].includes
   if (SHOW) console.log(label(c) + "：" + kinds + " 個不同的字，單一字最多 " + most + " 次");
 }));
 
-// ---------- 混搭的抽法（精明權謀、女生的江湖俠客）：一個主氣質的字配常見字為主，涵蓋越多其他條件的越先出 ----------
+// ---------- 混搭的抽法（精明權謀、女生的江湖俠客、理性推理）：一個主氣質的字配常見字為主，涵蓋越多其他條件的越先出 ----------
 {
   // 真的字庫：每個名字都要合規則，而且前面沒有更符合、又不重複用字的名字可以抽
   const others = QUALITIES.map((q) => [[q.id], []]).filter(([[q]]) => q !== SCHEME).concat(PERSONALITIES.map((p) => [[], [p.id]]));
   const two = [[["noble_elegant"], ["gao_leng"]], [[], ["ba_qi", "du_she"]], [["folk_grassroots", "fierce_bold"], []], [[], ["hao_mai", "du_she", "yin_yu"]]];
-  [["male", SCHEME], ["female", SCHEME], ["unisex", SCHEME], ["female", FIERCE]].forEach(([gender, lead]) => [[[], []]].concat(others, two).filter(([q]) => !q.includes(lead)).forEach(([qualities, personalities]) => {
+  [["male", SCHEME], ["female", SCHEME], ["unisex", SCHEME], ["female", FIERCE], ["male", RATIONAL], ["female", RATIONAL], ["unisex", RATIONAL]].forEach(([gender, lead]) => [[[], []]].concat(others, two).filter(([q]) => !q.includes(lead)).forEach(([qualities, personalities]) => {
     const c = cond({ gender, qualities: [lead].concat(qualities), personalities });
-    same(leadOf(c), lead, "混搭：測試的主氣質不對");
+    if (leadOf(c) !== lead) return; // 女生的理性推理加江湖俠客，江湖俠客那一輪已經測過
     const pairs = leadPairs(c);
     const seen = new Set();
-    batches(c, null, 6).forEach((b) => {
+    batches(c, null, lead === RATIONAL ? 3 : 6).forEach((b) => {
       const where = [label(c), names(b)];
       ok(b.chosen.length === 5 && !b.exhausted && new Set(names(b).join("")).size === 10, "混搭：每批 5 個雙字名，不重複用字", where);
       const used = new Set();
@@ -326,15 +329,16 @@ const limitOf = (gender, key) => (key === "" ? [90, 4] : NARROW[gender].includes
   ["樞", "深", "默", "棋"].forEach((ch) => batches(cond({ qualities: [SCHEME] }), lockOf(ch), 40).flatMap(names)
     .forEach((nm) => ok(!AVOID.has(nm), "權謀：抽到要避開的組合", nm)));
 
-  // 比例：三分之二是混搭，權謀字前後各半。單選、加性格、加另一個氣質、情感取向都一樣。
+  // 比例：三分之二是混搭（理性推理是五分之四），主氣質的字前後各半。單選、加性格、加另一個氣質、情感取向都一樣。
   // （兩個權謀字又涵蓋全部條件的組合很少時，同一批用完就只剩混搭，比例會高一些，例如女生加霸氣約四分之三。）
   [cond({ gender: "male" }), cond({ gender: "female" }), cond({ gender: "male", personalities: ["gao_leng"] }), cond({ gender: "female", personalities: ["jiao_xia"] }), cond({ gender: "female", qualities: ["noble_elegant"], orientation: "baihe" })].map((c0) => Object.assign({}, c0, { qualities: [SCHEME].concat(c0.qualities) }))
-    .concat(girl, Object.assign({}, girl, { orientation: "baihe" }), Object.assign({}, girl, { personalities: ["jian_yi"] }), Object.assign({}, girl, { personalities: ["hao_mai"] })).forEach((c) => {
+    .concat(girl, Object.assign({}, girl, { orientation: "baihe" }), Object.assign({}, girl, { personalities: ["jian_yi"] }), Object.assign({}, girl, { personalities: ["hao_mai"] }))
+    .concat(["male", "female", "unisex"].map((gender) => cond({ gender, qualities: [RATIONAL] })), cond({ gender: "female", qualities: [RATIONAL], orientation: "baihe" }), cond({ gender: "male", qualities: [RATIONAL], personalities: ["wen_ya"] })).forEach((c) => {
     const lead = leadOf(c);
     const all = Array.from({ length: 300 }, () => batches(c, null, 2).flatMap(names)).flat();
     ok(all.every((nm) => Array.from(nm).some((ch) => isLead(ch, lead))), "混搭：至少要有一個主氣質的字", label(c));
     const mixed = all.filter((nm) => !Array.from(nm).every((ch) => isLead(ch, lead)));
-    near(mixed.length / all.length, 2 / 3, "混搭要占三分之二 " + label(c));
+    near(mixed.length / all.length, lead === RATIONAL ? 4 / 5 : 2 / 3, "混搭的比例不對 " + label(c));
     ok(Math.abs(mixed.filter((nm) => isLead(nm[0], lead)).length / mixed.length - 0.5) < 0.04, "混搭時前後位置各半", label(c));
     if (SHOW) console.log(label(c) + "：混搭 " + (mixed.length / all.length * 100).toFixed(1) + "%");
   });
@@ -413,6 +417,74 @@ const limitOf = (gender, key) => (key === "" ? [90, 4] : NARROW[gender].includes
     const run = (x) => { seed = 1000 + i; return batches(c2, i % 4 === 3 ? lockOf("謀") : null, 2, null, x).map(names); };
     same(run(core), run(plain), "沒選精明權謀時結果不能受影響 " + label(c2));
   });
+
+  // ----- 理性推理 -----
+  const R = RATIONAL;
+  const pick = (gender, more) => cond(Object.assign({ gender, qualities: [R] }, more));
+  same(["female", "male", "unisex"].map((g) => core.candidatePool(pick(g)).filter((x) => isLead(x.char, R)).length), [45, 61, 64], "理性推理：女、男、不限性別的可用字數");
+
+  // 優先順序：每個名字都要有主氣質的字
+  [[["female", "male", "unisex"], [R, S], S], [["female"], [R, FIERCE], FIERCE], [["male", "unisex"], [R, FIERCE], R], [["female"], [R, FIERCE, S], S], [["female", "male", "unisex"], [R, "scholarly"], R]]
+    .forEach(([genders, qualities, lead]) => genders.forEach((gender) => {
+      const nms = batches(cond({ gender, qualities }), null, 20).flatMap(names);
+      ok(nms.every((nm) => Array.from(nm).some((ch) => isLead(ch, lead))), "主氣質的優先順序不對", [gender, qualities, lead]);
+    }));
+
+  // 避開清單與規則：清單裡都是抽得到的組合，沒有和規則重複；鎖定字也抽不出來；沒選理性推理時不受影響
+  const all64 = core.candidatePool(pick("unisex")).map((x) => x.char);
+  const fitsR = (a, b) => isLead(a, R) && info(a).pinyin !== info(b).pinyin && (isLead(b, R) ? goodPair(a, b) : info(a).popularity >= 2 && isCommonFor(b, R));
+  AVOIDS[R].forEach((nm) => {
+    const [a, b] = Array.from(nm);
+    ok(nm.length === 2 && all64.includes(a) && all64.includes(b) && (fitsR(a, b) || fitsR(b, a)), "理性推理：避開清單裡有抽不到的組合", nm);
+    ok(!(ABSTRACT.includes(a) && ABSTRACT.includes(b)), "理性推理：避開清單和規則重複", nm);
+  });
+  ok(["思緒", "明理", "詩臻"].every((nm) => AVOIDS[R].has(nm)) && AVOIDS[R].size > 100, "理性推理：避開清單沒有讀到", AVOIDS[R].size);
+  same(Array.from(src.match(/const RATIONAL_ABSTRACT = new Set\("([^"]+)"\)/)[1]).sort(), ABSTRACT.slice().sort(), "理性推理：規則字組和程式不同");
+  ["理", "慎", "思", "犀", "詩"].forEach((ch) => ["male", "female", "unisex"].forEach((g) => batches(pick(g), lockOf(ch), 15).flatMap(names)
+    .forEach((nm) => ok(!isAvoided(R, nm), "理性推理：抽到要避開的組合", [g, nm]))));
+  ok(batches(cond({ gender: "female", qualities: ["scholarly"] }), lockOf("思"), 20).flatMap(names).some((nm) => isAvoided(R, nm)), "理性推理：避開清單不能影響其他氣質");
+
+  // 女生降低機率：均和甲常用度相同，混搭時均的機率要是甲的 0.3 倍；男生、不限性別、鎖定的字、主氣質是精明權謀時不變
+  const soft = lib([["均", 4, [R, S]], ["甲", 4, [R, S]], ["子", 5, [], 1], ["丑", 5, [], 1]]);
+  const jun = (c, locks) => { let hit = 0; let n = 0; for (let i = 0; i < 6000; i++) { const nm = first(soft, c, locks)[0]; if (/[子丑]/.test(nm)) { n += 1; if (/均/.test(nm)) hit += 1; } } return hit / n; };
+  near(jun(pick("female")), 0.3 / 1.3, "理性推理：女生的均機率要乘 0.3");
+  near(jun(pick("male")), 0.5, "理性推理：男生不降低機率");
+  near(jun(pick("unisex")), 0.5, "理性推理：不限性別不降低機率");
+  near(jun(cond({ gender: "female", qualities: [R, S] })), 0.5, "主氣質是精明權謀時不降低機率");
+  near(rate(soft, pick("female"), (nm) => /^[均甲]{2}$/.test(nm), lockOf("均")), 1 / 5, "理性推理：鎖定的字不受降低機率影響");
+  const weights = new Function("return " + src.match(/const RATIONAL_SOFTEN = (\{[^}]+\})/)[1])();
+  same(weights, { 犀: 0.2, 均: 0.3, 方: 0.3, 程: 0.3, 周: 0.3, 紀: 0.3, 律: 0.3, 銳: 0.3, 序: 0.3, 緯: 0.3, 籌: 0.3, 識: 0.3 }, "理性推理：降低機率的字與倍率");
+  // 真的字庫：和拿掉倍率的程式比，這些字合起來要少一半以上，但每個字仍抽得到（犀常用度 1，一般抽法本來就不會出）
+  const flat = new Function(src.slice(from, to).replace(/const RATIONAL_SOFTEN = \{[^}]+\}/, "const RATIONAL_SOFTEN = {}") + "\nreturn createNovelCore;")()(BASE, NG);
+  const softChars = Object.keys(weights).filter((ch) => info(ch).popularity >= 2);
+  const uses = (useCore) => { const text = Array.from({ length: 300 }, () => batches(pick("female"), null, 1, null, useCore).flatMap(names)).flat().join(""); return softChars.map((ch) => text.split(ch).length - 1); };
+  const sum = (list) => list.reduce((x, y) => x + y, 0);
+  const [softUses, flatUses] = [uses(core), uses(flat)];
+  ok(softUses.every((x) => x > 0) && sum(softUses) < sum(flatUses) * 0.5, "理性推理：女生要變少但仍抽得到", { 字: softChars.join(""), 降低: softUses, 不降低: flatUses });
+
+  // 鎖定字與情感取向：每批抽滿、鎖定位置正確、性別條件不變
+  ["均", "犀", "雲"].forEach((ch) => [null, 0, 1].forEach((pos) => ["female", "male"].forEach((g) => {
+    const got = batches(pick(g, { personalities: ["wen_ya"] }), lockOf(ch, pos), 4);
+    ok(got.every((b) => b.chosen.length === 5 && names(b).every((nm) => (pos === null ? nm.includes(ch) : nm[pos] === ch))), "理性推理鎖定：沒抽滿或位置不對", [ch, pos, g]);
+  })));
+  ["yanqing", "danmei", "baihe"].forEach((orientation) => ["female", "male", "unisex"].forEach((g) => {
+    const c3 = pick(g, { orientation });
+    ok(batches(c3, null, 6).every((b) => b.chosen.length === 5 && names(b).every((nm) => Array.from(nm).every((ch) => genderOk(info(ch), c3)))), "理性推理加情感取向：沒抽滿或性別不符", [g, orientation]);
+  }));
+
+  // 沒選理性推理時，字庫有沒有這個標籤都不影響結果
+  const noR = createNovelCore({ chars: BASE.chars.map((x) => Object.assign({}, x, { qualityTags: x.qualityTags.filter((q) => q !== R) })) }, NG);
+  [[[], []], [[S], []], [[FIERCE], []]].concat(others, two).filter(([q]) => !q.includes(R)).forEach(([qualities, personalities], i) => {
+    const c4 = cond({ gender: ["male", "female", "unisex"][i % 3], qualities, personalities });
+    const run = (x) => { seed = 2000 + i; return batches(c4, i % 4 === 3 ? lockOf("理") : null, 2, null, x).map(names); };
+    same(run(core), run(noR), "沒選理性推理時結果不能受影響 " + label(c4));
+  });
+
+  // 新字：晰寶寶也能用，詳只給小說的男生與不限性別
+  const babySrc = read("js", "baby-name.js");
+  const baby = new Function(babySrc.slice(babySrc.indexOf("// ===== BABY-CORE:START"), babySrc.indexOf("// ===== BABY-CORE:END")) + "\nreturn createBabyCore;")()(BASE, JSON.parse(read("data", "baby-extra.json")), NG);
+  same(["male", "female"].map((g) => ["晰", "詳"].filter((ch) => baby.candidatePool({ gender: g, meaningOrder: [], excludeChars: [] }).some((x) => x.char === ch)).join("")), ["晰", "晰"], "寶寶取名能用的理性推理新字：男、女");
+  same(["male", "female", "unisex"].map((g) => ["晰", "詳"].filter((ch) => core.candidatePool(pick(g)).some((x) => x.char === ch)).join("")), ["晰詳", "晰", "晰詳"], "小說能用的理性推理新字：男、女、不限性別");
   seed = saved;
 }
 
