@@ -131,6 +131,7 @@
   const BATCH_SIZE = 5;
   const MIN_CANDIDATES = 600; // 從最符合條件的一層開始收，收滿這麼多個組合就停
   const MIN_PARTNERS = 30; // 鎖定字時只剩另一個字能變，改成收滿這麼多個字；沿用 600 會把不符合條件的字也收進來
+  const MIN_DISJOINT = 10; // 選了市井百姓時，收進來的組合要湊得出這麼多個互不重複用字的名字
 
   // 有四種情形會以一個氣質當「主氣質」，改用混搭的抽法：選了「精明權謀」（字多半偏暗）、選女生又選了「江湖俠客」（字多半剛硬）、選了「理性推理」（字多半抽象）、
   // 選男生又選了「少年心性」（字少，很多像形容詞）。兩個字都用這種字不像人名，所以多數名字改成「一個主氣質的字＋一個常見名字用字」。同時符合時依上面的順序取一個，其餘算其他條件。
@@ -218,6 +219,22 @@
   // 偏女性、像上一代的名字或容易成詞的字，機率乘上這個倍率；使用者固定的字不受影響。
   const YOUTH_SOFTEN = { 鹿: 0.05, 葵: 0.05, 晶: 0.05, 寶: 0.05, 童: 0.05, 真: 0.1, 新: 0.2, 白: 0.3, 初: 0.4, 夏: 0.4, 曉: 0.4, 清: 0.5, 青: 0.5, 溪: 0.4, 亮: 0.5, 樂: 0.6, 欣: 0.5, 躍: 0.5, 羽: 0.7, 勇: 0.3, 福: 0.3, 榮: 0.3, 強: 0.3, 和: 0.3, 善: 0.3, 品: 0.4, 士: 0.4, 海: 0.5, 平: 0.4 };
 
+  // 選了市井百姓時的規則，由 docs/research/novel-name/folk/ 的 tsv 決定，build.py 會核對。它不是主氣質，抽法不變；同時有別的主氣質時這些規則也有效。
+  // 不出的組合不分性別，分組寫法同 YOUTH_AVOID。
+  const FOLK = "folk_grassroots";
+  const FOLK_AVOID = new Set((
+    "惠圓園杏稻 荷福蘭花桃陶園葉稻里林甘 禾福蘭花桃陶園葉稻里林甘 淑牧家葉里梨爽 美圓園葉榕 栗榛花桃園杏葉稻萊梨林枝織 麗稻萊枝織 繡花 秀林 霞稻 豐栗平萍牧琴勤芹素滿嬌圓園香甘 華蕎泉葉甘孝 玉栗家稻里穗 榛栗牧花桃園杏珠葉稻里梨林甘 珍牧杏珠里甘 貞牧杏珠里甘 安麗平泉培棉 " +
+    "平豐華安牧芬菊素芳凡圓園里林 萍豐華安牧芬菊素芳凡圓園里林 順栗豐杏稻里 福和荷禾麗栗華平萍玲苓菱菊彩孝 牧玉娟琴勤芹素香 耘彩林 雲彩林 畇彩林 家琴勤芹素燕花園香珠葉樸稻里謠 芬和荷禾珍貞榛家蘭菊芳泉里梨甘紅孝枝織 玲牧梅花圓園杏穗楊 苓牧梅花圓園杏葉林穗楊 菱牧梅花圓園杏葉林穗楊 " +
+    "英玲苓菱素花桃陶里 娟牧 芹花園彩葉樸稻林 琴彩樸稻 勤彩樸稻 蘭牧園葉林甘芽 梅福牧友園杏彩葉樸里林 菊花園葉林 月栗玉桃陶泉葉樸里楊 友栗家喜稻萊孝 素牧嬌杏彩萊 芳香 蓮和荷禾花園蕎葉棉里林 凡燕 喜慶里孝芽 滿家芬月圓園孝 燕玉福 桃栗玉榛家圓園杏葉里梨林紅芽 陶玉家花圓園里梨紅 " +
+    "嬌和荷禾友桂 桂福圓園杏葉濱林楊 銀豐玉桂圓園杏柳紅孝 圓豐華友素滿萊林枝織 園豐華友素滿萊林枝織 杏惠栗玉榛福桃嬌銀園葉梨林紅 香春燕花嬌彩葉濱稻里翠 鳳培梨林 娥枝織榕 珠家玲苓菱花圓園甘翠芽 彩花桃陶里紅 蕎牧花園葉稻林翠 泉麗栗家琴勤芹菊素 水麗栗平萍琴勤芹喜滿花桃陶銀杏珠彩泉濱稻里梨林紅楊 " +
+    "柳琴花園葉林枝芽 濱里林 培玉里孝楊 樸素 棉花桃園葉稻林枝芽楊 稻禾麗栗榛家芹喜花園香彩蕎葉棉林穗芽 萊麗栗福家圓園林 里和荷禾順福家英杏彩培榕 梨和荷禾栗榛家群桃圓園杏葉林孝 甘和荷禾蘭梅菊喜泉林孝枝織翠 紅栗素花桃陶杏葉 孝順福友素芳慶滿花圓園稻 枝菊圓園珠葉稻梨 織菊圓園珠葉棉稻梨 爽杏翠 " +
+    "榕和荷禾花園葉林枝芽 翠梅杏葉梨 穗花稻 芽銀彩蕎 謠蘭"
+  ).split(" ").flatMap((group) => Array.from(group.slice(1), (last) => group[0] + last)));
+  // 以下只在選女生時有作用：放在這個位置不像女生名字的字，以及當女生名字少見、機率乘上倍率的字。使用者固定的字不受影響。
+  const FOLK_NOT_FIRST = new Set("開渠常庸花葉楊林和");
+  const FOLK_NOT_LAST = new Set("開渠常庸水");
+  const FOLK_SOFTEN = { 甘: 0.1, 里: 0.1, 水: 0.1, 濱: 0.1, 牧: 0.1, 耘: 0.1, 群: 0.1, 凡: 0.1, 培: 0.1, 爽: 0.1, 稻: 0.1, 家: 0.1, 林: 0.1, 友: 0.1, 樸: 0.1, 畇: 0.1, 楊: 0.1 };
+
   const LEAD_AVOID = { [SCHEME]: SCHEME_AVOID, [FIERCE]: FIERCE_AVOID, [RATIONAL]: RATIONAL_AVOID, [YOUTH]: YOUTH_AVOID };
   const isAvoided = (lead, a, b) => LEAD_AVOID[lead].has(a + b) || (lead === RATIONAL && RATIONAL_ABSTRACT.has(a) && RATIONAL_ABSTRACT.has(b));
   // 降低機率的字：主氣質 -> 性別 -> 倍率，沒列到的不降低。
@@ -288,13 +305,19 @@
       const lead = leadOf(cond);
       const notFirst = (ch) => lead === YOUTH && ch !== fixed && YOUTH_NOT_FIRST.has(ch);
       const notLast = (ch) => lead === YOUTH && ch !== fixed && YOUTH_NOT_LAST.has(ch);
+      const folk = cond.qualities.includes(FOLK);
+      const folkGirl = folk && cond.gender === "female";
+      const folkNotFirst = (ch) => folkGirl && ch !== fixed && FOLK_NOT_FIRST.has(ch);
+      const folkNotLast = (ch) => folkGirl && ch !== fixed && FOLK_NOT_LAST.has(ch);
+      const isFolkBarred = (a, b) => folk && (FOLK_AVOID.has(a + b) || folkNotFirst(a) || folkNotLast(b));
       // 兩個位置都不能放的字直接不進候選，單字名也就不會用到。
-      const chars = candidatePool(cond).map((c) => c.char).filter((ch) => ch !== fixed && !(notFirst(ch) && notLast(ch)));
+      const chars = candidatePool(cond).map((c) => c.char)
+        .filter((ch) => ch !== fixed && !(notFirst(ch) && notLast(ch)) && !(folkNotFirst(ch) && folkNotLast(ch)));
       const fixedAt = fixed ? chars.push(fixed) - 1 : -1;
       const n = chars.length;
       const pop = chars.map((ch) => charInfo(ch).popularity);
       const soften = softenOf(lead, cond.gender);
-      const baseWeight = chars.map((ch, i) => pop[i] * orientationOdds(ch, cond) * (soften[ch] || 1));
+      const baseWeight = chars.map((ch, i) => pop[i] * orientationOdds(ch, cond) * (soften[ch] || 1) * ((folkGirl && FOLK_SOFTEN[ch]) || 1));
       const pinyin = chars.map((ch) => charInfo(ch).pinyin || ch);
 
       // 有主氣質時（候選字裡一個主氣質的字都沒有就照一般抽法）：每個名字至少一個主氣質的字，
@@ -321,7 +344,7 @@
           return isLead[j] ? Math.max(pop[i], pop[j]) >= 3 : pop[i] >= 2 && isCommon[j];
         };
         const add = (i, j, missing) => {
-          if (isAvoided(lead, chars[i], chars[j]) || notFirst(chars[i]) || notLast(chars[j])) return;
+          if (isAvoided(lead, chars[i], chars[j]) || notFirst(chars[i]) || notLast(chars[j]) || isFolkBarred(chars[i], chars[j])) return;
           if (!fixed || NG.charsMatchGivenLock(locks, [chars[i], chars[j]])) out[missing].push(i * n + j);
         };
         for (let i = 0; i < n; i++) {
@@ -358,8 +381,8 @@
           byFit.get(layerScores[k]).forEach((i) => {
             if (strict && (pop[i] < 2 || pinyin[i] === pinyin[fixedAt])) return;
             // 只鎖字時前後兩種位置都收；鎖了位置就只留符合的（第四十四節，規則見 shared.js）。
-            if (NG.charsMatchGivenLock(locks, [fixed, chars[i]])) codes.push(fixedAt * n + i);
-            if (NG.charsMatchGivenLock(locks, [chars[i], fixed])) codes.push(i * n + fixedAt);
+            if (NG.charsMatchGivenLock(locks, [fixed, chars[i]]) && !isFolkBarred(fixed, chars[i])) codes.push(fixedAt * n + i);
+            if (NG.charsMatchGivenLock(locks, [chars[i], fixed]) && !isFolkBarred(chars[i], fixed)) codes.push(i * n + fixedAt);
           });
         } else {
           fits.forEach((fit) => {
@@ -369,7 +392,7 @@
               const least = strict && pop[i] < 3 ? 3 : 0;
               for (let s = 0; s < seconds.length; s++) {
                 const j = seconds[s];
-                if (pop[j] < least || i === j || (strict && pinyin[i] === pinyin[j])) continue;
+                if (pop[j] < least || i === j || (strict && pinyin[i] === pinyin[j]) || isFolkBarred(chars[i], chars[j])) continue;
                 codes.push(i * n + j);
               }
             });
@@ -407,7 +430,7 @@
       }
       const firstLayers = (depth, strict) => layerScores.slice(0, depth).map((s, k) => layer(k, strict));
 
-      // 加權抽一個：權重＝兩字常用度相乘 × 兩字的情感取向倍率（有些主氣質再乘 LEAD_SOFTEN 的倍率），字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
+      // 加權抽一個：權重＝兩字常用度相乘 × 兩字的情感取向倍率（有些主氣質再乘 LEAD_SOFTEN 的倍率，女生的市井百姓再乘 FOLK_SOFTEN 的倍率），字每出現過一次再減半。回傳它在 codes 的位置，抽不到回傳 -1。
       // 有主氣質時，混搭與兩字都是主氣質的字各自的總權重先調成 LEAD_MIXED 的比例；其中一種沒有了就全部由另一種出。
       function draw(codes, distinct) {
         const weight = new Float64Array(n);
@@ -474,10 +497,21 @@
       }
 
       // 起始層數：收滿門檻為止（看過的也算在內，所以同樣條件的候選範圍固定）。
+      // 選了市井百姓又沒有固定字時，還要湊得出 MIN_DISJOINT 個互不重複用字的名字：符合所有條件的字只有一兩個時，光是它們配其他字就能收滿，每個名字都會有同一個字。
+      // 湊法是照順序看，兩個字都還沒用過就算一個，不求最多。
       let firstDepth = 0;
-      for (let count = 0; !useLead && firstDepth < layerScores.length && count < (fixed ? MIN_PARTNERS : MIN_CANDIDATES); firstDepth++) {
+      let disjoint = folk && !fixed ? 0 : MIN_DISJOINT;
+      const paired = new Uint8Array(n);
+      for (let count = 0; !useLead && firstDepth < layerScores.length && (count < (fixed ? MIN_PARTNERS : MIN_CANDIDATES) || disjoint < MIN_DISJOINT); firstDepth++) {
         const codes = layer(firstDepth, true);
         count += fixed ? new Set(codes.map(partnerOf)).size : codes.length;
+        for (let x = 0; x < codes.length && disjoint < MIN_DISJOINT; x++) {
+          const i = Math.floor(codes[x] / n);
+          const j = codes[x] % n;
+          if (paired[i] || paired[j]) continue;
+          paired[i] = paired[j] = 1;
+          disjoint += 1;
+        }
       }
 
       // 抽不滿時依序放寬：同一批可以重複用字 → 不限常用度與同音 → 再收下一層 → 單字名。

@@ -90,6 +90,14 @@ const NEVER = Array.from(NOT_FIRST).filter((ch) => NOT_LAST.includes(ch));
 const misplaced = (nm, fixed) => (nm.length === 1 ? nm !== fixed && NEVER.includes(nm) : (nm[0] !== fixed && NOT_FIRST.includes(nm[0])) || (nm[1] !== fixed && NOT_LAST.includes(nm[1])));
 const isAvoided = (lead, nm) => AVOIDS[lead].has(nm) || (lead === RATIONAL && Array.from(nm).every((ch) => ABSTRACT.includes(ch))) || (lead === YOUTH && misplaced(nm));
 const AVOID = AVOIDS[SCHEME];
+// 市井百姓不是主氣質，只多了規則：避開清單不分性別；位置限制只限女生（和程式各寫一份），fixed 是使用者固定的字，不受限制
+const FOLK = "folk_grassroots";
+const FOLK_AVOID = avoidOf("FOLK_AVOID");
+const FOLK_FIRST = "開渠常庸花葉楊林和";
+const FOLK_LAST = "開渠常庸水";
+const FOLK_NEVER = "開渠常庸";
+const folkMisplaced = (nm, fixed) => (nm.length === 1 ? nm !== fixed && FOLK_NEVER.includes(nm) : (nm[0] !== fixed && FOLK_FIRST.includes(nm[0])) || (nm[1] !== fixed && FOLK_LAST.includes(nm[1])));
+const isFolkBarred = (nm, c, fixed) => c.qualities.includes(FOLK) && (FOLK_AVOID.has(nm) || (c.gender === "female" && folkMisplaced(nm, fixed)));
 const isLead = (ch, lead) => info(ch).qualityTags.includes(lead);
 const isCommonFor = (ch, lead) => !isLead(ch, lead) && info(ch).tags.length > 0 && info(ch).popularity >= 4;
 const isScheme = (ch) => isLead(ch, SCHEME);
@@ -102,7 +110,7 @@ function leadPairs(c) {
   const all = new Map();
   const mixed = (a, b) => isLead(a, lead) && info(a).popularity >= 2 && isCommonFor(b, lead);
   const strong = pool.filter((ch) => isLead(ch, lead));
-  const add = (a, b) => { if (!isAvoided(lead, a + b) && info(a).pinyin !== info(b).pinyin && (mixed(a, b) || mixed(b, a) || (isLead(a, lead) && isLead(b, lead) && goodPair(a, b)))) all.set(a + b, missingOf(a + b, c)); };
+  const add = (a, b) => { if (!isAvoided(lead, a + b) && !isFolkBarred(a + b, c) && info(a).pinyin !== info(b).pinyin && (mixed(a, b) || mixed(b, a) || (isLead(a, lead) && isLead(b, lead) && goodPair(a, b)))) all.set(a + b, missingOf(a + b, c)); };
   strong.forEach((a) => pool.forEach((b) => { add(a, b); add(b, a); }));
   return all;
 }
@@ -113,7 +121,7 @@ function candidates(c) {
   const pool = BASE.chars.filter((x) => genderOk(x, c) && !c.excludeChars.includes(x.char)).map((x) => x.char);
   const layers = new Map();
   pool.forEach((a) => pool.forEach((b) => {
-    if (!goodPair(a, b)) return;
+    if (!goodPair(a, b) || isFolkBarred(a + b, c)) return;
     const s = hits(a, c) + hits(b, c);
     if (!layers.has(s)) layers.set(s, new Set());
     layers.get(s).add(a + b);
@@ -257,7 +265,7 @@ function candidates(c) {
 // NARROW 是符合的字比較少的條件，每批都從同一小群字裡抽，另訂門檻。
 const NARROW = {
   male: ["rational_precise", "innocent_young", "chun_zhen", "shen_mi", "qing_xiu", "gao_leng", "ba_qi"],
-  female: ["rational_precise", "folk_grassroots", "hao_mai", "jian_yi", "leng_yan", "shen_mi", "gao_leng"],
+  female: ["rational_precise", "hao_mai", "jian_yi", "leng_yan", "shen_mi", "gao_leng"],
   unisex: ["rational_precise", "mysterious_dark", "leng_yan", "shen_mi", "gao_leng", "ba_qi"],
 };
 const limitOf = (gender, key) => (key === "" ? [90, 4] : NARROW[gender].includes(key) ? [23, 9] : [48, 11]);
@@ -330,7 +338,7 @@ const limitOf = (gender, key) => (key === "" ? [90, 4] : NARROW[gender].includes
   ok(["毅玉", "岱瑜", "飛翔"].every((nm) => AVOIDS[FIERCE].has(nm)) && AVOIDS[FIERCE].size > 100, "江湖俠客：避開清單沒有讀到", AVOIDS[FIERCE].size);
   ["荊", "陽", "毅", "岱", "怡", "子"].forEach((ch) => batches(girl, lockOf(ch), 40).flatMap(names)
     .forEach((nm) => ok(!AVOIDS[FIERCE].has(nm), "江湖俠客：抽到要避開的組合", nm)));
-  ok(batches(boy, lockOf("翔"), 20).flatMap(names).some((nm) => AVOIDS[FIERCE].has(nm)), "江湖俠客：避開清單不能影響男生");
+  ok(batches(boy, lockOf("翔"), 60).flatMap(names).some((nm) => AVOIDS[FIERCE].has(nm)), "江湖俠客：避開清單不能影響男生"); // 60 批會把可用的組合抽完，不靠運氣
   ok(AVOID.has("樞棋") && AVOID.has("權謀") && AVOID.size > 100, "權謀：避開清單沒有讀到", AVOID.size);
   ["樞", "深", "默", "棋"].forEach((ch) => batches(cond({ qualities: [SCHEME] }), lockOf(ch), 40).flatMap(names)
     .forEach((nm) => ok(!AVOID.has(nm), "權謀：抽到要避開的組合", nm)));
@@ -599,6 +607,139 @@ const limitOf = (gender, key) => (key === "" ? [90, 4] : NARROW[gender].includes
   // 新字：暘只給小說的男生與不限性別，寶寶取名不會用到
   same(["male", "female", "unisex"].map((g) => core.candidatePool(cond({ gender: g })).some((x) => x.char === "暘")), [true, false, true], "小說能用暘的性別：男、女、不限性別");
   ok(!["male", "female", "unisex"].some((g) => baby.candidatePool({ gender: g, meaningOrder: [], excludeChars: [] }).some((x) => x.char === "暘")), "寶寶取名不能出現暘");
+  seed = saved;
+}
+
+// ---------- 市井百姓（folk_grassroots）：不是主氣質，照一般抽法，多了避開清單（不分性別）與女生的位置限制、倍率 ----------
+{
+  const saved = seed;
+  const GENDERS = ["male", "female", "unisex"];
+  const pick = (gender, more) => Object.assign(cond({ gender, qualities: [FOLK] }), more);
+  const girl = pick("female");
+  // 把程式裡的一段換掉再執行，用來確認規則真的有作用
+  const changed = (pattern, by) => { const code = src.slice(from, to); ok(pattern.test(code), "市井百姓：找不到要替換的程式", String(pattern)); return new Function(code.replace(pattern, by) + "\nreturn createNovelCore;")(); };
+  same(GENDERS.map((g) => core.candidatePool(pick(g)).filter((x) => isLead(x.char, FOLK)).length), [80, 95, 133], "市井百姓：男、女、不限性別的可用字數");
+  same([avoidOf("FOLK_NOT_FIRST"), avoidOf("FOLK_NOT_LAST")].map((x) => Array.from(x).sort()), [FOLK_FIRST, FOLK_LAST].map((x) => Array.from(x).sort()), "市井百姓：位置限制的字和程式不同");
+  const weights = avoidOf("FOLK_SOFTEN");
+  same(weights, Object.fromEntries(Array.from("甘里水濱牧耘群凡培爽稻家林友樸畇楊", (ch) => [ch, 0.1])), "市井百姓：降低機率的字與倍率");
+
+  // 和 docs/research/novel-name/folk/ 的 tsv 相同。docs 不在 git 裡，沒有這個資料夾時略過
+  const dir = path.join(ROOT, "docs", "research", "novel-name", "folk");
+  if (fs.existsSync(dir)) {
+    const rows = (f) => read("docs", "research", "novel-name", "folk", f).trim().split("\n").slice(1).map((l) => l.split("\t"));
+    const sorted = (list) => Array.from(list).sort();
+    same(sorted(FOLK_AVOID), sorted(rows("avoid.tsv").map((r) => r[0])), "市井百姓：避開清單和 avoid.tsv 不同");
+    const pos = rows("position-female.tsv");
+    same([1, 2].map((k) => sorted(pos.filter((r) => r[k]).map((r) => r[0]))), [FOLK_FIRST, FOLK_LAST].map(sorted), "市井百姓：位置限制和 position-female.tsv 不同");
+    same(sorted(Object.entries(weights).map(String)), sorted(rows("soften-female.tsv").map((r) => r[0] + "," + Number(r[1]))), "市井百姓：倍率和 soften-female.tsv 不同");
+    ok(rows("retag.tsv").every((r) => isLead(r[0], FOLK)), "市井百姓：retag.tsv 的字在字庫裡沒有這個氣質");
+  } else console.log("略過：沒有 docs/research/novel-name/folk/，市井百姓的規則沒有和 tsv 比對");
+
+  // 避開清單都是抽得到的組合：兩個都是市井字，拿掉清單後各性別都抽得到其中一些
+  ok(FOLK_AVOID.size === 594 && FOLK_AVOID.has("惠圓") && FOLK_AVOID.has("榛花") && !FOLK_AVOID.has("惠和"), "市井百姓：避開清單沒有讀到", FOLK_AVOID.size);
+  FOLK_AVOID.forEach((nm) => ok(nm.length === 2 && Array.from(nm).every((ch) => isLead(ch, FOLK)) && GENDERS.some((g) => Array.from(nm).every((ch) => genderOk(info(ch), pick(g)))), "市井百姓：避開清單裡有抽不到的組合", nm));
+  const noList = changed(/const FOLK_AVOID = new Set/, "const FOLK_AVOID = new Set(); const unusedList = new Set")(BASE, NG);
+  GENDERS.forEach((g) => ok(batches(pick(g), null, 60, null, noList).flatMap(names).some((nm) => FOLK_AVOID.has(nm)), "市井百姓：拿掉避開清單後應該抽得到", g));
+
+  // 候選範圍：逐一比對規則 1、2 的候選層
+  GENDERS.forEach((g) => { const want = candidates(pick(g)); for (let i = 0; i < 40; i++) batches(pick(g), null, 5).flatMap(names).forEach((nm) => ok(want.all.has(nm), "市井百姓：抽到不在候選層裡的名字", [g, nm])); });
+
+  // 避開清單與位置限制：單選、加性格、加情感取向、和每個別的氣質（含主氣質）並選都有效
+  const combos = [[[], [], ""], [[], ["huo_po"], ""], [[], ["wen_rou", "chun_zhen"], ""], [[], [], "yanqing"], [[], [], "danmei"], [[], [], "baihe"]]
+    .concat(QUALITIES.filter((q) => q.id !== FOLK).map((q) => [[q.id], [], ""]), [[[SCHEME, RATIONAL], ["gao_leng"], ""], [[FIERCE, YOUTH], [], ""]]);
+  GENDERS.forEach((gender) => combos.forEach(([qualities, personalities, orientation]) => {
+    const c = cond({ gender, qualities: qualities.concat(FOLK), personalities, orientation });
+    const got = batches(c, null, 20);
+    ok(got.every((b) => b.chosen.length === 5 && !b.exhausted && new Set(names(b).join("")).size === 10), "市井百姓：每批 5 個雙字名，不重複用字", label(c));
+    got.flatMap(names).forEach((nm) => {
+      ok(!isFolkBarred(nm, c), "市井百姓：抽到要避開的組合或位置", [label(c), nm]);
+      ok(Array.from(nm).every((ch) => genderOk(info(ch), c)), "市井百姓：性別不符", [label(c), nm]);
+      const lead = leadOf(c);
+      ok(!lead || (Array.from(nm).some((ch) => isLead(ch, lead)) && !isAvoided(lead, nm)), "市井百姓：同時有主氣質時，主氣質的規則也要有效", [label(c), nm]);
+    });
+  }));
+
+  // 加一個別的氣質或性格：兩個條件都符合的字可能只有一兩個，要收到湊得出夠多不重複用字的名字才停，不能每個名字都是同一個字
+  GENDERS.forEach((gender) => QUALITIES.filter((q) => q.id !== FOLK).map((q) => [[q.id], []]).concat(PERSONALITIES.map((p) => [[], [p.id]])).forEach(([qualities, personalities]) => {
+    const c = cond({ gender, qualities: [FOLK].concat(qualities), personalities });
+    for (let i = 0; i < 3; i++) {
+      const got = batches(c, null, 10);
+      ok(got.every((b) => b.chosen.length === 5 && !b.exhausted && new Set(names(b).join("")).size === 10), "市井百姓加一個條件：同一批不能重複用字", label(c));
+      const text = Array.from(got.flatMap(names).join(""));
+      const most = Math.max(...Array.from(new Set(text), (ch) => text.filter((x) => x === ch).length));
+      ok(most <= (leadOf(c) ? 11 : 9), "市井百姓加一個條件：連抽 10 次單一字出現太多次", [label(c), most]);
+    }
+  }));
+  // 這個收層條件不影響只選市井百姓，也不影響有固定字的時候
+  const noDisjoint = changed(/const MIN_DISJOINT = \d+;/, "const MIN_DISJOINT = 0;")(BASE, NG);
+  const sameAs = (c, locks) => { const run = (x) => { seed = 5000; return JSON.stringify(batches(c, locks, 6, null, x).map(names)); }; return run(core) === run(noDisjoint); };
+  GENDERS.forEach((g) => ok(sameAs(pick(g), null) && sameAs(pick(g, { qualities: [FOLK, FIERCE] }), lockOf("雲")), "市井百姓：收層條件不能影響只選市井百姓與固定字", g));
+  ok(!sameAs(cond({ qualities: [FOLK, FIERCE] }), null), "市井百姓：收層條件對不限性別加江湖俠客要有作用");
+
+  // 位置限制與「兩個位置都不放」只限女生：男生與不限性別照樣抽得到
+  ["male", "unisex"].forEach((g) => {
+    const nms = batches(pick(g), null, 120).flatMap(names);
+    ok(["開", "常", "林", "和"].some((ch) => nms.some((nm) => nm[0] === ch)) && ["開", "常", "水"].some((ch) => nms.some((nm) => nm[1] === ch)), "市井百姓：位置限制不能影響男生與不限性別", g);
+  });
+
+  // 固定字：女生固定的字不受位置限制，另一個字仍受限制；避開清單不分性別都有效
+  GENDERS.forEach((gender) => ["水", "林", "開", "庸", "福", "稻", "淑", "雲"].forEach((ch) => [null, 0, 1].forEach((pos) => [[], [SCHEME], [RATIONAL], [YOUTH]].forEach((more) => {
+    const c = cond({ gender, qualities: [FOLK].concat(more) });
+    const got = batches(c, lockOf(ch, pos), 4);
+    const nms = got.flatMap(names);
+    ok(got.every((b) => b.chosen.length === 5 && !b.exhausted) && new Set(nms).size === 20, "市井百姓鎖定：每批 5 個不重複的名字", [label(c), ch, pos, nms]);
+    ok(nms.every((nm) => nm.length === 2 && (pos === null ? nm.includes(ch) : nm[pos] === ch)), "市井百姓鎖定：固定的字不在指定位置", [label(c), ch, pos, nms]);
+    ok(!nms.some((nm) => isFolkBarred(nm, c, ch)), "市井百姓鎖定：抽到要避開的組合，或另一個字放錯位置", [label(c), ch, pos, nms]);
+    if (pos === null) ok(nms.some((nm) => nm[0] === ch) && nms.some((nm) => nm[1] === ch), "市井百姓鎖定：只固定字時前後都要有", [label(c), ch, nms]);
+  }))));
+
+  // 字庫縮到剩 12 個字，抽到用完：放寬後規則仍有效，可以用的雙字名全部出完才輪到單字名；同時選精明權謀時也一樣
+  const few = Array.from("水林開稻淑福花芬豐安謀策");
+  const excludeChars = BASE.chars.map((x) => x.char).filter((ch) => !few.includes(ch));
+  const drain = (c, fixed) => {
+    const lead = leadOf(c);
+    const usable = few.filter((ch) => ch === fixed || (genderOk(info(ch), c) && !(c.gender === "female" && FOLK_NEVER.includes(ch))));
+    const okLead = (nm) => !lead || (Array.from(nm).some((ch) => isLead(ch, lead)) && !isAvoided(lead, nm));
+    const want = usable.flatMap((a) => usable.filter((b) => a !== b && (!fixed || a === fixed || b === fixed)).map((b) => a + b)).filter((nm) => okLead(nm) && !isFolkBarred(nm, c, fixed));
+    const alone = usable.filter((ch) => (!fixed || ch === fixed) && (!lead || isLead(ch, lead)));
+    const mem = memory();
+    const got = [];
+    for (let i = 0; i < 60; i++) {
+      const b = core.pickNames(c, fixed ? lockOf(fixed) : noLock, mem);
+      ok(b.chosen.length === 5 && !names(b).some((nm) => isFolkBarred(nm, c, fixed)), "市井百姓抽到用完：每批要 5 個，放寬後規則仍要有效", [label(c), fixed, names(b)]);
+      got.push(...names(b));
+      if (b.exhausted) break;
+    }
+    same(got.slice(0, want.length).sort(), want.slice().sort(), "市井百姓抽到用完：雙字名要先全部出完 " + label(c) + (fixed || ""));
+    same(got.slice(want.length, want.length + alone.length).sort(), alone.slice().sort(), "市井百姓抽到用完：再來才是單字名 " + label(c) + (fixed || ""));
+  };
+  GENDERS.forEach((g) => [[], [SCHEME]].forEach((more) => ["", "開", "水", "福"].forEach((fixed) => {
+    if (more.length === 0 || !fixed) drain(cond({ gender: g, qualities: [FOLK].concat(more), excludeChars }), fixed);
+  })));
+
+  // 倍率：女生的群機率乘 0.1，同時有主氣質時也一樣；男生、不限性別、固定的字、沒選市井百姓時不變
+  const soft = createNovelCore({ chars: [["群", [FOLK, SCHEME]], ["甲", [FOLK, SCHEME]], ["丑", []]].map(([char, qualityTags]) => ({ char, popularity: 4, gender: "neutral", pinyin: char, qualityTags, personalityTags: [], tags: ["智慧"], meaning: "" })) }, NG);
+  const part = (c) => { let hit = 0; let n = 0; for (let i = 0; i < 6000; i++) { const nm = names(soft.pickNames(c, noLock, memory()))[0]; if (nm.includes("丑")) { n += 1; if (nm.includes("群")) hit += 1; } } return hit / n; };
+  near(part(girl), 0.1 / 1.1, "市井百姓：女生的群機率要乘 0.1");
+  near(part(cond({ gender: "female", qualities: [SCHEME, FOLK] })), 0.1 / 1.1, "市井百姓：同時有主氣質時倍率也要有效");
+  near(part(pick("male")), 0.5, "市井百姓：男生不降低機率");
+  near(part(pick("unisex")), 0.5, "市井百姓：不限性別不降低機率");
+  near(part(cond({ gender: "female", qualities: [SCHEME] })), 0.5, "沒選市井百姓時不降低機率");
+  let fixedHit = 0;
+  for (let i = 0; i < 6000; i++) if (names(soft.pickNames(girl, lockOf("群"), memory()))[0].includes("丑")) fixedHit += 1 / 6000;
+  near(fixedHit, 0.5, "市井百姓：固定的字不受倍率影響");
+  const flat = changed(/const FOLK_SOFTEN = \{[^}]+\}/, "const FOLK_SOFTEN = {}")(BASE, NG);
+  const uses = (useCore) => Array.from(Array.from({ length: 200 }, () => batches(girl, null, 1, null, useCore).flatMap(names)).flat().join("")).filter((ch) => weights[ch]).length;
+  const [low, high] = [uses(core), uses(flat)];
+  ok(low > 0 && low < high * 0.3, "市井百姓：女生要變少但仍抽得到", [low, high]);
+
+  // 沒選市井百姓時，字庫有沒有這個標籤、程式有沒有這些規則，結果都相同
+  const without = changed(/const folk = cond\.qualities\.includes\(FOLK\);/, "const folk = false;")({ chars: BASE.chars.map((x) => Object.assign({}, x, { qualityTags: x.qualityTags.filter((q) => q !== FOLK) })) }, NG);
+  GENDERS.forEach((gender) => [[[], []]].concat(QUALITIES.filter((q) => q.id !== FOLK).map((q) => [[q.id], []]), PERSONALITIES.map((p) => [[], [p.id]])).forEach(([qualities, personalities], i) => {
+    const c = cond({ gender, qualities, personalities });
+    const run = (x) => { seed = 4000 + i; return batches(c, i % 3 === 2 ? lockOf("林") : null, 2, null, x).map(names); };
+    same(run(core), run(without), "沒選市井百姓時結果不能受影響 " + label(c));
+  }));
   seed = saved;
 }
 
