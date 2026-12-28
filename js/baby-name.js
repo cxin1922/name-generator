@@ -31,7 +31,7 @@
   };
 
   // ===== BABY-CORE:START（抽字邏輯，不碰網頁；scripts/test_baby_name.js 會抽出這一段直接執行）
-  // cond：目前的條件，即 state 加上 meaningOrder（寓意排序）。memory：{ seen, charUses }，見 runGeneration。
+  // cond：目前的條件，即 state 加上 meaningOrder（寓意排序）與 conflicts（姓氏已經固定時才有，傳入名字的字陣列，true 是和姓氏衝突、不能抽）。memory：{ seen, charUses }，見 runGeneration。
   const BATCH_SIZE = 5;
   const MIN_CANDIDATES = 150; // 雙字名：從最符合條件的一層開始收，收滿這麼多個組合就停。選 1～3 個寓意時，全部都有的組合至少 176 個，不會混進缺寓意的
   const SAME_RADICAL_ODDS = 0.2; // 雙字名的兩個字、單字名同一批的字，部首群組相同時抽中的機率乘上這個數（仍可能出現，但不會整批都是玉部）
@@ -143,7 +143,14 @@
 
     // 抽一批名字，回傳 { chosen: [{ chars }], exhausted }，並把結果記進 memory。
     function pickNames(cond, locks, memory) {
-      const result = cond.nameLength === 1 ? pickSingle(cond, locks, memory) : pickDouble(cond, locks, memory);
+      const pick = cond.nameLength === 1 ? pickSingle : pickDouble;
+      const seenBefore = cond.conflicts ? Array.from(memory.seen) : [];
+      let result = pick(cond, locks, memory);
+      if (cond.conflicts && result.chosen.length === 0) {
+        // 排除和姓氏衝突的之後一個都不剩，才照沒有姓氏條件抽；已看過的紀錄剛才被清掉，先放回去。
+        seenBefore.forEach((name) => memory.seen.add(name));
+        result = pick(Object.assign({}, cond, { conflicts: null }), locks, memory);
+      }
       result.chosen.forEach((c) => c.chars.forEach((ch) => memory.charUses.set(ch, (memory.charUses.get(ch) || 0) + 1)));
       return result;
     }
@@ -151,7 +158,8 @@
     // 單字名：一個名字就是一個字，「排除已看過」已經讓每批都換字，所以不用次數減半。
     // 有選寓意時分配名額（見 drawByMeaning）；沒選寓意時依常用度優先＋隨機（10.2），從前 60 個沒看過的字裡抽。
     function pickSingle(cond, locks, memory) {
-      const pool = candidatePool(cond).map((c) => c.char).filter((ch) => NG.charsMatchGivenLock(locks, [ch])); // 第四十四節：鎖定規則見 shared.js
+      const pool = candidatePool(cond).map((c) => c.char).filter((ch) => NG.charsMatchGivenLock(locks, [ch]) && // 第四十四節：鎖定規則見 shared.js
+        !(cond.conflicts && cond.conflicts([ch])));
       const chosen = [];
       const fill = cond.meaningOrder.length > 0 ? drawByMeaning(pool, cond, memory, chosen) : drawByPopularity(pool, cond, memory, chosen);
       fill();
@@ -273,7 +281,9 @@
         return codes;
       }
 
-      const nameOf = (code) => chars[firstOf(code)] + chars[secondOf(code)];
+      const charsOf = (code) => [chars[firstOf(code)], chars[secondOf(code)]];
+      const nameOf = (code) => charsOf(code).join("");
+      const isConflict = (code) => !!cond.conflicts && cond.conflicts(charsOf(code));
       const partnerOf = (code) => (secondOf(code) === fixedAt ? firstOf(code) : secondOf(code)); // 固定字以外的那個字
       const charIndex = new Map(chars.map((ch, i) => [ch, i]));
       const ids = Int32Array.from(chars, idOf);
@@ -353,7 +363,16 @@
         return [rotation[position % rotation.length]].concat(rotation).map((bit) => FIRST_TWO | bit).concat(FIRST_TWO, 0);
       }
 
+      // 和姓氏衝突的名字抽到才拿掉重抽，不先檢查全部組合（最多有幾十萬個）。抽到太多次才一次全部拿掉，結果都一樣。
+      const MAX_MISSES = 20;
+      function dropConflicts(codes) {
+        let kept = 0;
+        for (let x = 0; x < codes.length; x++) if (!isConflict(codes[x])) codes[kept++] = codes[x];
+        codes.length = kept;
+      }
+
       function fill(codes, distinct) {
+        let misses = 0;
         while (chosen.length < BATCH_SIZE) {
           let at = -1;
           needsAt(chosen.length).some((need) => (at = draw(codes, distinct, need)) >= 0);
@@ -361,8 +380,13 @@
           const code = codes[at];
           codes[at] = codes[codes.length - 1];
           codes.pop();
+          if (isConflict(code)) {
+            misses += 1;
+            if (misses === MAX_MISSES) dropConflicts(codes);
+            continue;
+          }
           const i = firstOf(code);
-          chosen.push({ chars: [chars[i], chars[secondOf(code)]], code });
+          chosen.push({ chars: charsOf(code), code });
           batchUses[i] += 1;
           batchUses[secondOf(code)] += 1;
           spreadRadicals(code);
@@ -394,7 +418,7 @@
       }
 
       function usableCount() {
-        return layerScores.reduce((sum, score, k) => sum + layer(k, false).filter((code) => !isAvoided(code)).length, 0);
+        return layerScores.reduce((sum, score, k) => sum + layer(k, false).filter((code) => !isAvoided(code) && !isConflict(code)).length, 0);
       }
 
       fillWithRelaxing();
@@ -414,6 +438,7 @@
 
   let babyExtra = null;
   let core = null; // createBabyCore 的結果，字庫載入後才有
+  let surnameConflicts = null; // NG.createSurnameConflict 的結果，同上
 
   const state = {
     surnameMode: "random",
@@ -458,12 +483,14 @@
     NG.initFavoritesDrawer("baby");
     refreshFavoritesSection();
 
-    const [cb, be] = await Promise.all([
+    const [cb, be, sa] = await Promise.all([
       fetch("../data/chars-base.json").then((r) => r.json()),
       fetch("../data/baby-extra.json").then((r) => r.json()),
+      fetch("../data/surname-avoid.json").then((r) => r.json()),
     ]);
     babyExtra = be;
     core = createBabyCore(cb, be, NG);
+    surnameConflicts = NG.createSurnameConflict(sa, (ch) => core.charInfo(ch).pinyin);
 
     populateZodiacSelect();
     decorateMonthSelect();
@@ -964,12 +991,18 @@
     NG.toast("已清空，重新開始填寫");
   }
 
-  function pickSurname() {
+  // 抽名字之前就已經確定的姓氏：自訂的或鎖住的。空字串＝不需要姓氏，或是要等名字抽好再隨機抽。
+  function fixedSurname() {
     if (state.surnameMode === "none") return "";
     if (state.surnameMode === "custom") return state.surnameCustom || "";
     // 隨機模式下使用者鎖住了某一批的姓氏：再產生一次時沿用，不重抽（10.4 的例外，見 NOTES.md 第二十五節）。
-    if (locks.surname) return locks.surname;
-    return NG.randomSurname();
+    return locks.surname || "";
+  }
+
+  // names：這一批的名字（字陣列），隨機抽姓時避開和它們衝突的。
+  function pickSurname(names) {
+    if (state.surnameMode !== "random" || locks.surname) return fixedSurname();
+    return NG.pickSurnameFor(NG.COMMON_SURNAMES, names, surnameConflicts);
   }
 
   // 這張卡可以鎖哪些單位（規則見 NOTES.md 第二十五節）：
@@ -1001,9 +1034,11 @@
       locks.given = null;
     }
     const meaningOrder = meaningSorter.getOrder();
+    const surnameNow = fixedSurname();
+    const conflicts = surnameNow ? (chars) => surnameConflicts(surnameNow, chars) : null;
     // 沒看過的名字優先，全部看過一輪才會重複（第十九輪起的規則），抽字規則見 BABY-CORE。
     const { chosen, exhausted } = core.pickNames(
-      Object.assign({}, state, { meaningOrder }), locks, { seen: seenNames, charUses }
+      Object.assign({}, state, { meaningOrder, conflicts }), locks, { seen: seenNames, charUses }
     );
     // 單字名鎖住那個字之後只剩 1 個組合，每次再產生一次都會「看完一輪」，這句提示會每次都跳、反而像出錯；
     // 這個情境改由鎖定狀態列說明（見 onLocksChanged），這裡不跳。
@@ -1016,12 +1051,13 @@
     let picked = chosen;
     let surnames;
     if (isSurnameOnlyVarying() && chosen.length > 0) {
-      const r = NG.pickSurnamesForFixedName(NG.COMMON_SURNAMES, chosen[0].chars.join(""), seenFullNames, 5);
+      const [clean, rest] = [false, true].map((bad) => NG.COMMON_SURNAMES.filter((s) => surnameConflicts(s, chosen[0].chars) === bad));
+      const r = NG.pickSurnamesForFixedName(clean.concat(rest.slice(0, Math.max(0, 5 - clean.length))), chosen[0].chars.join(""), seenFullNames, 5);
       surnames = r.surnames;
       picked = surnames.map(() => chosen[0]);
       if (r.exhausted) NG.toast("這個名字能搭配的姓氏都看過一輪了，接下來可能會出現看過的姓名");
     } else {
-      const surname = pickSurname();
+      const surname = pickSurname(chosen.map((c) => c.chars));
       surnames = chosen.map(() => surname);
     }
     lastCandidates = picked.map((combo, i) => buildCandidateObject(combo.chars, surnames[i], i));

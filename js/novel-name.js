@@ -119,20 +119,15 @@
   // 介於使用者指示的 20~30% 區間中點，是刻意取的整數，不是隨便拍的數字。
   const COMPOUND_SURNAME_RATE = 0.25;
 
-  function randomNovelSurname() {
-    if (Math.random() < COMPOUND_SURNAME_RATE) {
-      return randomCompoundSurname();
-    }
-    return NG.randomSurname();
-  }
-
-  function randomCompoundSurname() {
-    return COMPOUND_SURNAMES[Math.floor(Math.random() * COMPOUND_SURNAMES.length)];
+  // names：這一批的名字（字陣列），避開和它們衝突的姓。先照上面的比例決定單姓或複姓，再從裡面抽。
+  function randomNovelSurname(names) {
+    const pool = Math.random() < COMPOUND_SURNAME_RATE ? COMPOUND_SURNAMES : NG.COMMON_SURNAMES;
+    return NG.pickSurnameFor(pool, names, surnameConflicts);
   }
 
   // ===== NOVEL-CORE:START（漢字類的抽字邏輯，不碰網頁；scripts/test_novel_name.js 會抽出這一段直接執行）
   // 寫法跟 js/baby-name.js 的 BABY-CORE 相同，規則不同的地方是符合程度、常用度門檻與權重。
-  // cond：目前的條件，即 state 加上 excludeChars（特殊需求要避開的字）。memory：{ seen, charUses }，見 runGeneration。
+  // cond：目前的條件，即 state 加上 excludeChars（特殊需求要避開的字）與 conflicts（姓氏已經固定時才有，傳入名字的字陣列，true 是和姓氏衝突、不能抽）。memory：{ seen, charUses }，見 runGeneration。
   const BATCH_SIZE = 5;
   const MIN_CANDIDATES = 600; // 從最符合條件的一層開始收，收滿這麼多個組合就停
   const MIN_PARTNERS = 30; // 鎖定字時只剩另一個字能變，改成收滿這麼多個字；沿用 600 會把不符合條件的字也收進來
@@ -275,10 +270,19 @@
     }
 
     // 抽一批名字，回傳 { chosen: [{ chars }], exhausted }，並把結果記進 memory。
+    // 排除和姓氏衝突的之後一個都不剩，才照沒有姓氏條件抽；已看過的紀錄這時被清掉了，先放回去。
+    function pickNames(cond, locks, memory) {
+      const seenBefore = cond.conflicts ? Array.from(memory.seen) : [];
+      const result = pickBatch(cond, locks, memory);
+      if (!cond.conflicts || result.chosen.length > 0) return result;
+      seenBefore.forEach((name) => memory.seen.add(name));
+      return pickBatch(Object.assign({}, cond, { conflicts: null }), locks, memory);
+    }
+
     // 依符合程度分層收候選，再依常用度加權抽。一個組合用 i * n + j 這個整數代表（i、j 是 chars 的索引），
     // 不為每個組合建物件，也不排序；沒選氣質與性格時全部組合超過一百萬個，這樣才不會拖慢手機。
     // i 等於 j 代表單字名。
-    function pickNames(cond, locks, memory) {
+    function pickBatch(cond, locks, memory) {
       // 固定字：使用者鎖住的字。每個名字都有它，不受常用度、同批不重複、次數減半限制。
       const fixed = (locks.given && locks.given.char) || "";
       const lead = leadOf(cond);
@@ -382,6 +386,7 @@
       }
 
       const charsOf = (code) => Array.from(new Set([Math.floor(code / n), code % n]), (i) => chars[i]);
+      const isConflict = (code) => !!cond.conflicts && cond.conflicts(charsOf(code));
       const partnerOf = (code) => (code % n === fixedAt ? Math.floor(code / n) : code % n); // 固定字以外的那個字
       const charIndex = new Map(chars.map((ch, i) => [ch, i]));
       const chosen = [];
@@ -441,13 +446,27 @@
         return last;
       }
 
+      // 和姓氏衝突的名字抽到才拿掉重抽，不先檢查全部組合（最多有上百萬個）。抽到太多次才一次全部拿掉，結果都一樣。
+      const MAX_MISSES = 20;
+      function dropConflicts(codes) {
+        let kept = 0;
+        for (let x = 0; x < codes.length; x++) if (!isConflict(codes[x])) codes[kept++] = codes[x];
+        codes.length = kept;
+      }
+
       function fill(codes, distinct) {
+        let misses = 0;
         while (chosen.length < BATCH_SIZE) {
           const at = draw(codes, distinct);
           if (at < 0) return;
           const code = codes[at];
           codes[at] = codes[codes.length - 1];
           codes.pop();
+          if (isConflict(code)) {
+            misses += 1;
+            if (misses === MAX_MISSES) dropConflicts(codes);
+            continue;
+          }
           const picked = charsOf(code);
           chosen.push({ chars: picked, code });
           picked.forEach((ch) => { batchUses[charIndex.get(ch)] += 1; });
@@ -502,6 +521,7 @@
   // ===== POOL-CORE:START（姓名庫類的抽名字邏輯：西方奇幻、日系輕小說、科幻。不碰網頁；scripts/test_novel_name.js 會抽出這一段直接執行）
   // 需要和 NOVEL-CORE 一起執行：共用 BATCH_SIZE 與 orientationScore。
   // names：姓名庫資料檔的 names；style：小說分類代碼。cond：state 加上 excludeChars 與 lockedName（鎖住的整個名字，沒鎖是空字串）；
+  // conflicts 同 NOVEL-CORE，只用在科幻的人名；
   // nameKinds 是選了的名字類型（person／code／alien），空陣列＝都可以。只有科幻的資料有 kind，其他分類的 nameKinds 一定是空陣列。
   const SCIFI_KIND_WEIGHTS = { person: 70, code: 17, alien: 13 }; // 選「都可以」時，同一層裡每個位置先照這個比例決定類型；自己選了類型時，選到的各類機率相同
 
@@ -539,7 +559,9 @@
     // 抽一批，回傳 { chosen: [entry], exhausted }，並把抽到的名字記進 seen（Set，存 keyOf 的結果）。
     function pickNames(cond, seen, keyOf) {
       const layers = []; // 符合數由高往低，每層是一組名字
-      candidatePool(cond).forEach((e) => {
+      const pool = candidatePool(cond);
+      const usable = cond.conflicts ? pool.filter((e) => e.kind !== "person" || !cond.conflicts(Array.from(e.given))) : pool;
+      (usable.length > 0 ? usable : pool).forEach((e) => { // 全部都和姓氏衝突時才照常給
         const fit = fitScore(e, cond);
         (layers[fit] = layers[fit] || []).push(e);
       });
@@ -586,6 +608,7 @@
   // ===== POOL-CORE:END
 
   let core = null; // createNovelCore 的結果，字庫載入後才有
+  let surnameConflicts = null; // NG.createSurnameConflict 的結果，同上
   const poolCores = {}; // fantasy / japanese / scifi -> createPoolCore 的結果，同上
   const extraByStyle = {}; // gufeng / modern / campus / mystery -> {identities（保留供內容參考，表單/評分已不讀取）, personalities}
   const namePoolByStyle = {}; // fantasy / japanese / scifi -> {identities（同上，保留參考）, names}
@@ -626,7 +649,7 @@
     NG.initFavoritesDrawer("novel");
     refreshFavoritesSection();
 
-    const [cb, gufeng, modern, campus, mystery, fantasy, japanese, scifi] = await Promise.all([
+    const [cb, gufeng, modern, campus, mystery, fantasy, japanese, scifi, surnameAvoid] = await Promise.all([
       fetch("../data/chars-base.json", { cache: "no-store" }).then((r) => r.json()),
       fetch("../data/novel-extra-gufeng.json", { cache: "no-store" }).then((r) => r.json()),
       fetch("../data/novel-extra-modern.json", { cache: "no-store" }).then((r) => r.json()),
@@ -635,8 +658,10 @@
       fetch("../data/novel-fantasy.json", { cache: "no-store" }).then((r) => r.json()),
       fetch("../data/novel-japanese.json", { cache: "no-store" }).then((r) => r.json()),
       fetch("../data/novel-scifi.json", { cache: "no-store" }).then((r) => r.json()),
+      fetch("../data/surname-avoid.json", { cache: "no-store" }).then((r) => r.json()),
     ]);
     core = createNovelCore(cb, NG);
+    surnameConflicts = NG.createSurnameConflict(surnameAvoid, (ch) => core.charInfo(ch).pinyin);
     extraByStyle.gufeng = gufeng;
     extraByStyle.modern = modern;
     extraByStyle.campus = campus;
@@ -1225,7 +1250,19 @@
     return matches ? Array.from(new Set(matches)) : [];
   }
 
-  function pickSurname() {
+  // 抽名字之前就已經確定的中文姓：自訂的或鎖住的。空字串＝不需要姓氏、分類不用中文姓，或是要等名字抽好再隨機抽。
+  function fixedChineseSurname() {
+    if (state.surnameMode === "none" || !CHINESE_SURNAME_STYLES.includes(state.style)) return "";
+    return (state.surnameMode === "custom" ? state.surnameCustom : locks.surname) || "";
+  }
+
+  function conflictsNow() {
+    const surname = fixedChineseSurname();
+    return surname ? (chars) => surnameConflicts(surname, chars) : null;
+  }
+
+  // chosen：這一批抽到的名字，隨機抽中文姓時避開和它們衝突的。
+  function pickSurname(chosen) {
     if (state.surnameMode === "none") return "";
     if (state.surnameMode === "custom") return state.surnameCustom || "";
     // 使用者鎖住了某一批的隨機／複姓姓氏：再產生一次時沿用（10.4 的例外，見 NOTES.md 第二十五節）。
@@ -1243,8 +1280,9 @@
     }
     if (!isHanzi && state.style !== "scifi") return "";
     if (locks.surname) return locks.surname;
-    if (state.surnameMode === "compound") return randomCompoundSurname();
-    return randomNovelSurname();
+    const names = chosen.filter(candidateTakesSurname).map((c) => c.chars || Array.from(c.entry.given));
+    if (state.surnameMode === "compound") return NG.pickSurnameFor(COMPOUND_SURNAMES, names, surnameConflicts);
+    return randomNovelSurname(names);
   }
 
   // 這張卡可以鎖哪些單位（規則見 NOTES.md 第二十五節）：
@@ -1307,7 +1345,7 @@
       picked = surnames.map(() => chosen[0]);
       if (r.exhausted) NG.toast("這個名字能搭配的姓氏都看過一輪了，接下來可能會出現看過的姓名");
     } else {
-      const surname = pickSurname();
+      const surname = pickSurname(chosen);
       surnames = chosen.map(() => surname);
     }
     const finalCandidates = picked.map((c, i) => finalizeCandidate(c, i, surnames[i]));
@@ -1345,7 +1383,7 @@
 
   // 漢字類（古風武俠／現代都市／校園青春／懸疑驚悚）：抽法見 NOVEL-CORE。
   function pickHanziNames(excludeChars) {
-    const r = core.pickNames(Object.assign({}, state, { excludeChars }), locks, { seen: seenNames, charUses });
+    const r = core.pickNames(Object.assign({}, state, { excludeChars, conflicts: conflictsNow() }), locks, { seen: seenNames, charUses });
     return {
       chosen: r.chosen.map((c) => ({ kind: "hanzi", chars: c.chars, rawText: c.chars.join("") })),
       exhausted: r.exhausted,
@@ -1354,7 +1392,7 @@
 
   // 姓名庫類（西方奇幻／日系輕小說／科幻）：抽法見 POOL-CORE。
   function pickPoolNames(excludeChars) {
-    const cond = Object.assign({}, state, { excludeChars, lockedName: isPoolNameLocked() ? locks.given.pool : "" });
+    const cond = Object.assign({}, state, { excludeChars, conflicts: conflictsNow(), lockedName: isPoolNameLocked() ? locks.given.pool : "" });
     const r = poolCores[state.style].pickNames(cond, seenNames, (entry) => "pool:" + poolNameOf(entry));
     return { chosen: r.chosen.map((entry) => ({ kind: "pool", entry, rawText: poolNameOf(entry) })), exhausted: r.exhausted };
   }

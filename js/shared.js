@@ -16,10 +16,6 @@ const NG = (function () {
     "周", "葉", "蘇", "莊", "呂", "江", "何", "蕭", "羅", "高"
   ];
 
-  function randomSurname() {
-    return COMMON_SURNAMES[Math.floor(Math.random() * COMMON_SURNAMES.length)];
-  }
-
   // ---------- 姓氏羅馬拼音對照（2026-11 新增，見 NOTES.md 第二十四節） ----------
   // 單字拆開存，一個字查一次：COMPOUND_SURNAMES（定義在 novel-name.js）是兩個字組成，
   // 這裡不用整個複姓當 key，是因為同一個字（例如「司」「公」「孫」）會在好幾個複姓裡重複
@@ -1178,6 +1174,55 @@ const NG = (function () {
     return { surnames, exhausted };
   }
 
+  // ---------- 避開姓和名的諧音（寶寶取名、小說取名的中文姓共用） ----------
+  // avoid 是 data/surname-avoid.json 的內容，charReading(字) 回傳字庫拼音，查不到就回傳空字串。
+  // 回傳 conflicts(姓氏, 名字的字陣列)，true 是要避開。不在 avoid.surnames 裡的姓只比同字。
+  function createSurnameConflict(avoid, charReading) {
+    const people = avoid.people.split(" ");
+    // 每個姓整理一次：讀音（複姓是最後一個字的）、不採用的單字名讀音、兩字名讀音（第一字 -> 第二字）、姓名的名字部分。
+    const rules = new Map(Object.entries(avoid.surnames).map(([surname, text]) => {
+      const readings = text.split(" ");
+      const pairs = new Map();
+      if (surname.length === 1) {
+        readings.flatMap((r) => (avoid.triples[r] || "").split(",").filter(Boolean)).forEach((pair) => {
+          const [a, b] = pair.split(" ");
+          pairs.set(a, (pairs.get(a) || []).concat(b));
+        });
+      }
+      return [surname, {
+        readings,
+        singles: (avoid.singles[surname] || "").split(" "),
+        pairs,
+        given: people.filter((name) => name.startsWith(surname)).map((name) => name.slice(surname.length)),
+      }];
+    }));
+    const readingCache = new Map(); // 抽一次可能要比對幾十萬個名字，字的讀音只查一次
+    function readingsOf(ch) {
+      if (!readingCache.has(ch)) readingCache.set(ch, [charReading(ch), avoid.charReadings[ch]].filter(Boolean));
+      return readingCache.get(ch);
+    }
+
+    return function conflicts(surname, chars) {
+      if (!surname) return false;
+      if (chars.some((ch) => surname.includes(ch))) return true;
+      const rule = rules.get(surname);
+      if (!rule) return false;
+      if (rule.given.length > 0 && rule.given.includes(chars.join(""))) return true;
+      const first = readingsOf(chars[0]);
+      if (chars.length === 1) return first.some((a) => rule.singles.includes(a));
+      return first.some((a) => rule.readings.includes(a) ||
+        (rule.pairs.has(a) && readingsOf(chars[1]).some((b) => rule.pairs.get(a).includes(b))));
+    };
+  }
+
+  // 名字已經抽好，從 pool 抽一個和這批名字都不衝突的姓；沒有這種姓時，從衝突最少的裡抽。
+  function pickSurnameFor(pool, names, conflicts) {
+    const counts = pool.map((s) => names.filter((chars) => conflicts(s, chars)).length);
+    const least = Math.min(...counts);
+    const best = pool.filter((s, i) => counts[i] === least);
+    return best[Math.floor(Math.random() * best.length)];
+  }
+
   function fullNameKey(surname, givenKey) {
     return (surname || "") + "|" + givenKey;
   }
@@ -1389,13 +1434,14 @@ const NG = (function () {
     scrollToWorkArea,
     sampleExcludingSeen,
     pickSurnamesForFixedName,
+    createSurnameConflict,
+    pickSurnameFor,
     fullNameKey,
     buildLockControl,
     describeLocks,
     charsMatchGivenLock,
     createTagSorter,
     COMMON_SURNAMES,
-    randomSurname,
     surnameRomanization,
     buildRomanizedName,
   };
