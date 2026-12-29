@@ -6,6 +6,7 @@ CLAUDE.md
 docs/
 .claude/
 articles/*.md
+en/articles/*.md
 .git
 .gitignore
 .wrangler/
@@ -13,3 +14,4 @@ scripts/
 wrangler.jsonc
 partials/
 data/tools.json
+data/site-languages.json

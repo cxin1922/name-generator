@@ -1,0 +1,6 @@
+{# 各語言對應頁的 hreflang 標記，放在 <head> 裡。由 scripts/sync_shared_chrome.py 渲染後寫進
+   <!-- SHARED:HREFLANG:START --> 與 <!-- SHARED:HREFLANG:END --> 之間。
+   hreflangs 依 data/site-languages.json 的 pageGroups 算好，包含這一頁自己；沒有對應頁時是空清單，不輸出任何標記。 #}
+{% for alt in hreflangs %}
+<link rel="alternate" hreflang="{{ alt.hreflang }}" href="{{ alt.url }}">
+{% endfor %}

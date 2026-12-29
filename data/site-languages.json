@@ -1,0 +1,20 @@
+{
+  "_說明": [
+    "網站的語言設定與各語言頁面的對應表。建置時用，不上線。改完執行 python scripts/sync_shared_chrome.py。",
+    "languages：每種語言一筆，順序就是切換鈕的順序。code 是代碼，也用在 data/tools.json 的 lang 與 siteByLang；prefix 是網址第一段，不含斜線，預設語言留空字串；htmlLang 要和該語言頁面的 <html lang> 相同；hreflang 是寫進 <link rel=\"alternate\"> 的值；partials 是版型資料夾；label 是切換鈕上的名稱；home 是該語言首頁網址；enabled 為 false 時，其他語言的頁面不會連過去，也不標 hreflang。",
+    "pageGroups：互相對應的頁面，一組一筆，pages 用語言代碼對應網址（寫法同 sitemap.xml，不含網域）。switch 為 true 時切換語言會到對應頁，否則到該語言首頁；hreflang 為 true 時互標 hreflang。兩個都要填，內容範圍不同的頁面可以只開 switch。沒有對應頁的頁面不用列。"
+  ],
+  "languages": [
+    {
+      "code": "zh",
+      "prefix": "",
+      "htmlLang": "zh-Hant",
+      "hreflang": "zh-Hant",
+      "partials": "partials",
+      "label": "中文",
+      "home": "/",
+      "enabled": true
+    }
+  ],
+  "pageGroups": []
+}

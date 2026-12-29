@@ -1,10 +1,20 @@
 // 回到最上方按鈕（文章精選頁、FAQ 頁共用）：捲過第一屏才浮現，點擊捲回頂端。
 (function () {
+  // 依 <html lang> 取文字，zh-Hant 等都算 zh。首頁、文章精選頁、FAQ 頁沒有載入 shared.js，所以這裡自己放一份。
+  // 沒有這個語言的文字時顯示鍵名並報錯，不改用中文。
+  var LABELS = { zh: "回到最上方" };
+  var lang = document.documentElement.lang.toLowerCase().split("-")[0];
+  var label = LABELS[lang];
+  if (!label) {
+    label = "[backToTop]";
+    console.error("back-to-top.js 沒有這個語言的文字：" + lang);
+  }
+
   var btn = document.createElement("button");
   btn.type = "button";
   btn.className = "back-to-top";
-  btn.setAttribute("aria-label", "回到最上方");
-  btn.title = "回到最上方";
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
   btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   document.body.appendChild(btn);
 

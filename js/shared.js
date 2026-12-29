@@ -6,6 +6,50 @@
 */
 
 const NG = (function () {
+  // ---------- 語言與共用介面文字 ----------
+  // 頁面語言看 <html lang>，zh-Hant 等都算 zh。用到時才讀，scripts/ 的測試沒有完整網頁也能執行這支檔案。
+  function pageLang() {
+    return (document.documentElement.lang || "").toLowerCase().split("-")[0];
+  }
+
+  // 收藏、複製、分享等共用介面文字，一種語言一組，一律透過 uiText 讀。{名稱} 會換成呼叫時傳的值。
+  // 收藏抽屜的標題、空狀態等寫在 HTML 裡的文字在 partials/favtabs.html。
+  // 標籤排序與鎖定的文字還寫在各自的函式裡，有其他語言的工具要用時再搬過來。
+  const UI_TEXT = {
+    zh: {
+      copy: "複製",
+      copied: "已複製「{text}」",
+      copyFailed: "複製失敗，請手動選取",
+      share: "分享",
+      shareCopied: "分享連結已複製，貼給朋友就能看到「{name}」",
+      favAdd: "收藏",
+      favAdded: "已收藏",
+      favAddedToast: "已加入收藏",
+      favRemovedToast: "已取消收藏",
+      favOpenLabel: "我的收藏，共 {count} 個",
+      favCrossNote: "這是「{tool}」的收藏，跟目前頁面的收藏分開存放；分享連結會開啟{tool}頁面。",
+      favCrossLink: "前往{tool} →",
+      favClearTool: "清空{tool}收藏",
+      favClearToolConfirm: "確定要清空「{tool}」的全部 {count} 筆收藏嗎？這個動作無法復原。",
+      favClearToolDone: "已清空「{tool}」的收藏",
+      favClearAll: "清空全部收藏（{count}）",
+      favClearAllConfirm: "確定要清空所有工具的 {count} 筆收藏嗎？這個動作無法復原。",
+      favClearAllDone: "已清空全部收藏",
+      favStorageWarning: "💡 收藏只存在這台裝置的瀏覽器裡，清除瀏覽資料或換手機、換電腦就看不到了；想長期保留，請用卡片上的「分享」產生網址存起來。",
+    },
+  };
+
+  // 這個語言沒有這個鍵時顯示 [鍵名] 並報錯，不改用中文，漏翻才看得出來。
+  function uiText(key, values) {
+    const lang = pageLang();
+    const text = UI_TEXT[lang] && UI_TEXT[lang][key];
+    if (!text) {
+      console.error("shared.js 沒有這個語言的文字：" + lang + " / " + key);
+      return "[" + key + "]";
+    }
+    return text.replace(/\{(\w+)\}/g, (whole, name) => (values && name in values ? String(values[name]) : whole));
+  }
+
   const SCALE_DARK = "#9E2020";
   const SCALE_LIGHT = "#E0A9A3";
 
@@ -196,7 +240,7 @@ const NG = (function () {
 
   // successMessage 可自訂複製成功後的提示文字（例如分享連結不適合把整串網址塞進提示裡）。
   function copyText(text, successMessage) {
-    const msg = successMessage || ("已複製「" + text + "」");
+    const msg = successMessage || uiText("copied", { text });
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(
         () => toast(msg),
@@ -218,7 +262,7 @@ const NG = (function () {
       document.execCommand("copy");
       toast(msg);
     } catch (e) {
-      toast("複製失敗，請手動選取");
+      toast(uiText("copyFailed"));
     }
     document.body.removeChild(ta);
   }
@@ -227,6 +271,7 @@ const NG = (function () {
   // 每個工具的收藏各自一把 key（ng_favorites_<favKey>），資料不合併。任何一個工具頁都能從「我的收藏」抽屜
   // 讀寫其他工具的收藏（同源 localStorage 本來就讀得到），見 NOTES.md 第三十節、第一百零九節。
   // 新增工具時要在這裡手動加一筆，key 對應 data/tools.json 的 favKey；按鈕與切換鈕的 HTML 由 sync_shared_chrome.py 產生。
+  // lang：工具的語言，和 tools.json 一樣沒填就是中文。dir 是從根目錄起算的資料夾，例如 en/xxx。
   const FAV_TOOLS = {
     baby: {
       label: "寶寶取名",
@@ -264,6 +309,12 @@ const NG = (function () {
 
   function favKey(tool) {
     return "ng_favorites_" + tool;
+  }
+
+  // 和目前頁面同語言的工具。總數、切換鈕、清空全部都只算這些，不會動到另一個語言的收藏。
+  function pageFavTools() {
+    const lang = pageLang();
+    return Object.keys(FAV_TOOLS).filter((tool) => (FAV_TOOLS[tool].lang || "zh") === lang);
   }
 
   // localStorage 的內容被改壞（不是陣列、陣列裡有 null 或字串）時，只留下物件，避免整頁的收藏功能出錯（2026-12-10）。
@@ -315,12 +366,12 @@ const NG = (function () {
   // 注意：payload 是 base64 字串本身（未手動 encodeURIComponent），
   // URLSearchParams.set / .get 已自動處理網址層級的編碼/解碼，不需要再手動包一層。
   // 第二十四輪（跨工具收藏）：tool 選填。在 A 工具頁分享 B 工具的收藏時，連結要指向 B 工具頁
-  // （分享區要用 B 工具的卡片渲染），所以 tool 不是目前頁面的工具時改用 "../<B 的資料夾>/" 當網址基底；
+  // （分享區要用 B 工具的卡片渲染），所以 tool 不是目前頁面的工具時改用 "/<B 的資料夾>/" 當網址基底（從根目錄起算，語言目錄底下才不會組錯）；
   // 沒傳或就是目前工具時維持原本「目前網址去掉參數」的做法。
   function buildShareUrl(candidate, tool) {
     const payload = btoa(unescape(encodeURIComponent(JSON.stringify(candidate))));
     const url = tool && favState.pageTool && tool !== favState.pageTool && FAV_TOOLS[tool]
-      ? new URL("../" + FAV_TOOLS[tool].dir + "/", window.location.href)
+      ? new URL("/" + FAV_TOOLS[tool].dir + "/", window.location.href)
       : new URL(window.location.href);
     url.search = "";
     url.hash = "";
@@ -647,7 +698,7 @@ const NG = (function () {
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
     copyBtn.className = "icon-btn";
-    copyBtn.textContent = "複製";
+    copyBtn.textContent = uiText("copy");
     copyBtn.addEventListener("click", () => copyText(c.fullName));
     actions.appendChild(copyBtn);
 
@@ -656,11 +707,11 @@ const NG = (function () {
     favBtn.className = "icon-btn" + (isFavorited(tool, c.id) ? " favorited" : "");
     favBtn.dataset.favId = c.id;
     favBtn.dataset.favTool = tool; // 讓 syncFavoriteButtons 知道這顆按鈕要對照哪一把 key
-    favBtn.textContent = isFavorited(tool, c.id) ? "已收藏" : "收藏";
+    favBtn.textContent = uiText(isFavorited(tool, c.id) ? "favAdded" : "favAdd");
     favBtn.addEventListener("click", () => {
       const index = Array.from(card.parentNode.children).indexOf(card);
       const nowFav = toggleFavorite(tool, c);
-      toast(nowFav ? "已加入收藏" : "已取消收藏");
+      toast(uiText(nowFav ? "favAddedToast" : "favRemovedToast"));
       refreshFavorites();
       // 列表重畫後原本的按鈕已經不在，焦點移到補上來的那張卡；一張都不剩就移到 ×，鍵盤操作才不會掉到抽屜外面。
       const left = document.querySelectorAll("#favorites-grid [data-fav-id]");
@@ -672,11 +723,11 @@ const NG = (function () {
     const shareBtn = document.createElement("button");
     shareBtn.type = "button";
     shareBtn.className = "icon-btn";
-    shareBtn.textContent = "分享";
+    shareBtn.textContent = uiText("share");
     shareBtn.addEventListener("click", () => {
       const fields = FAV_TOOLS[tool].shareFields;
       const shared = fields ? Object.fromEntries(fields.map((k) => [k, c[k]])) : c;
-      copyText(buildShareUrl(shared, tool), "分享連結已複製，貼給朋友就能看到「" + c.fullName + "」");
+      copyText(buildShareUrl(shared, tool), uiText("shareCopied", { name: c.fullName }));
     });
     actions.appendChild(shareBtn);
 
@@ -689,7 +740,7 @@ const NG = (function () {
   function refreshFavorites() {
     const counts = {};
     let total = 0;
-    Object.keys(FAV_TOOLS).forEach((tool) => {
+    pageFavTools().forEach((tool) => {
       counts[tool] = getFavorites(tool).length;
       total += counts[tool];
       document.querySelectorAll('[data-fav-count="' + tool + '"]').forEach((el) => { el.textContent = String(counts[tool]); });
@@ -697,7 +748,7 @@ const NG = (function () {
     const openBtn = document.getElementById("fav-open");
     const totalEl = document.getElementById("fav-open-count");
     if (totalEl) totalEl.textContent = String(total);
-    if (openBtn) openBtn.setAttribute("aria-label", "我的收藏，共 " + total + " 個");
+    if (openBtn) openBtn.setAttribute("aria-label", uiText("favOpenLabel", { count: total }));
 
     // 切換鈕：目前頁面的工具一定在，其他工具有收藏才出現；正在看的工具就算剛被清空也先留著，切換或關閉後才消失。
     // 只剩一顆時整排不顯示。
@@ -726,11 +777,10 @@ const NG = (function () {
       note.hidden = !isOther;
       note.innerHTML = "";
       if (isOther) {
-        note.appendChild(document.createTextNode(
-          "這是「" + FAV_TOOLS[tool].label + "」的收藏，跟目前頁面的收藏分開存放；分享連結會開啟" + FAV_TOOLS[tool].label + "頁面。"));
+        note.appendChild(document.createTextNode(uiText("favCrossNote", { tool: FAV_TOOLS[tool].label })));
         const a = document.createElement("a");
         a.href = "/" + FAV_TOOLS[tool].dir + "/";
-        a.textContent = "前往" + FAV_TOOLS[tool].label + " →";
+        a.textContent = uiText("favCrossLink", { tool: FAV_TOOLS[tool].label });
         note.appendChild(a);
       }
     }
@@ -744,13 +794,13 @@ const NG = (function () {
     const clearBtn = document.getElementById("fav-drawer-clear");
     if (clearBtn) {
       clearBtn.hidden = favs.length === 0;
-      clearBtn.textContent = "清空" + FAV_TOOLS[tool].label + "收藏";
+      clearBtn.textContent = uiText("favClearTool", { tool: FAV_TOOLS[tool].label });
     }
     // 只有一個工具有收藏時，上面那顆就夠用，兩個以上才出現「清空全部收藏」。
     const clearAllBtn = document.getElementById("fav-clear-all");
     if (clearAllBtn) {
       clearAllBtn.hidden = Object.values(counts).filter((n) => n > 0).length < 2;
-      clearAllBtn.textContent = "清空全部收藏（" + total + "）";
+      clearAllBtn.textContent = uiText("favClearAll", { count: total });
     }
   }
 
@@ -761,7 +811,7 @@ const NG = (function () {
     document.querySelectorAll("button[data-fav-id]").forEach((btn) => {
       const fav = isFavorited(btn.dataset.favTool || tool, btn.dataset.favId);
       btn.classList.toggle("favorited", fav);
-      btn.textContent = fav ? "已收藏" : "收藏";
+      btn.textContent = uiText(fav ? "favAdded" : "favAdd");
     });
   }
 
@@ -777,15 +827,16 @@ const NG = (function () {
     const drawerBody = drawer.querySelector(".fav-drawer-body");
 
     // 第五十一節：收藏只存在這台裝置的瀏覽器，第一次打開抽屜時在列表最上方提醒一次，之後不再出現。
-    // 用 localStorage 旗標記「看過了」；各工具頁共用同一把旗標（同源），在哪一頁先看過都算。
+    // 用 localStorage 旗標記「看過了」；同語言的各工具頁共用同一把旗標（同源），在哪一頁先看過都算。
     // 只在 open() 判斷：抽屜開著時切換工具不重新判斷，提示在這次打開期間維持顯示，關掉再開才消失。
     // localStorage 不可用（隱私模式等）時讀寫都會丟例外，這種情況收藏本來就存不住，每次打開都提醒。
-    const STORAGE_WARNING_KEY = "ng_fav_warning_seen";
+    // 其他語言的頁面另用一把旗標，看過中文提醒的人第一次用英文工具時還是會看到；中文的鍵名不能改，否則舊使用者會再看到一次。
+    const STORAGE_WARNING_KEY = "ng_fav_warning_seen" + (pageLang() === "zh" ? "" : "_" + pageLang());
     const storageWarning = document.createElement("p");
     storageWarning.className = "fav-storage-warning";
     storageWarning.id = "fav-storage-warning";
     storageWarning.hidden = true;
-    storageWarning.textContent = "💡 收藏只存在這台裝置的瀏覽器裡，清除瀏覽資料或換手機、換電腦就看不到了；想長期保留，請用卡片上的「分享」產生網址存起來。";
+    storageWarning.textContent = uiText("favStorageWarning");
     if (drawerBody) drawerBody.insertBefore(storageWarning, drawerBody.firstChild);
     function shouldShowStorageWarning() {
       try {
@@ -843,23 +894,23 @@ const NG = (function () {
         const tool = favState.viewTool;
         const n = getFavorites(tool).length;
         if (n === 0) return;
-        if (!window.confirm("確定要清空「" + FAV_TOOLS[tool].label + "」的全部 " + n + " 筆收藏嗎？這個動作無法復原。")) return;
+        if (!window.confirm(uiText("favClearToolConfirm", { tool: FAV_TOOLS[tool].label, count: n }))) return;
         clearAllFavorites(tool);
         refreshFavorites();
-        toast("已清空「" + FAV_TOOLS[tool].label + "」的收藏");
+        toast(uiText("favClearToolDone", { tool: FAV_TOOLS[tool].label }));
         if (closeBtn) closeBtn.focus(); // 清空鈕這時已經藏起來，焦點要有地方去
       });
     }
     const clearAllBtn = document.getElementById("fav-clear-all");
     if (clearAllBtn) {
       clearAllBtn.addEventListener("click", () => {
-        const tools = Object.keys(FAV_TOOLS);
+        const tools = pageFavTools();
         const n = tools.reduce((sum, tool) => sum + getFavorites(tool).length, 0);
         if (n === 0) return;
-        if (!window.confirm("確定要清空所有工具的 " + n + " 筆收藏嗎？這個動作無法復原。")) return;
+        if (!window.confirm(uiText("favClearAllConfirm", { count: n }))) return;
         tools.forEach(clearAllFavorites); // 只動各工具的 ng_favorites_ key，其他本機資料不碰
         show(pageTool);
-        toast("已清空全部收藏");
+        toast(uiText("favClearAllDone"));
         if (closeBtn) closeBtn.focus();
       });
     }
@@ -882,7 +933,7 @@ const NG = (function () {
     });
     // 同一個瀏覽器的其他分頁（例如另一個工具頁）改了收藏時，storage 事件會通知這一頁，數字跟列表即時同步。
     window.addEventListener("storage", (e) => {
-      if (e.key === null || (e.key && e.key.indexOf("ng_favorites_") === 0)) refreshFavorites();
+      if (e.key === null || pageFavTools().some((tool) => favKey(tool) === e.key)) refreshFavorites();
     });
 
     initFavOpenAdAvoidance(isOpen);
@@ -1410,6 +1461,7 @@ const NG = (function () {
   }
 
   return {
+    uiText,
     priorityColor,
     priorityWeight,
     toast,

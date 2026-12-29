@@ -18,9 +18,10 @@
     ten     模擬 10 個工具；廣告版位讓位
     clear   清空全部收藏：出現條件、取消與確認、其他本機資料不受影響、其他分頁同步
     early   字庫延遲或載入失敗時，五個工具頁的收藏都能用
-    others  菜市場名頁、日韓文名字翻譯頁、文章頁、首頁等沒有這顆按鈕；tools.json 與 FAV_TOOLS 對得上
+    others  菜市場名頁、日韓文名字翻譯頁、文章頁、首頁等沒有這顆按鈕；tools.json 與 FAV_TOOLS 對得上（所有語言的工具都比對）
     stats   流量統計只在正式網域載入（和收藏無關，借用這裡的瀏覽器）。正式網域用攔截模擬，會從 googletagmanager.com
             下載真的 gtag.js，需要網路；統計請求一律攔下回 204，不會送出
+others 以外的段落只測中文工具頁；不同語言的收藏互不影響由 scripts/test_site_languages.py 測。
 任何一項不符就印出來並以結束碼 1 結束。
 """
 import base64
@@ -37,7 +38,8 @@ PARTS = ["layout", "toggle", "switch", "share", "keys", "ten", "clear", "early",
 OPT = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
 BASE = "http://127.0.0.1:9"  # 只是名義上的網址，內容由 serve() 從檔案供應；本機網址才能用剪貼簿
 
-TOOLS = [t for t in json.loads((ROOT / "data/tools.json").read_text(encoding="utf-8"))["tools"] if t.get("favKey")]
+ALL_TOOLS = [t for t in json.loads((ROOT / "data/tools.json").read_text(encoding="utf-8"))["tools"] if t.get("favKey")]
+TOOLS = [t for t in ALL_TOOLS if t.get("lang", "zh") == "zh"]
 KEYS = [t["favKey"] for t in TOOLS]
 LABEL = {t["favKey"]: t["favLabel"] for t in TOOLS}
 URL = {t["favKey"]: t["url"] for t in TOOLS}
@@ -453,12 +455,12 @@ def part_keys(site):
 def part_ten(site):
     sys.path.insert(0, str(ROOT / "scripts"))
     import sync_shared_chrome as sync
-    data = json.loads((ROOT / "data/tools.json").read_text(encoding="utf-8"))
+    data = sync.load_config(ROOT)
     extra = [f"x{i}" for i in range(1, 11 - len(KEYS))]
     for i, k in enumerate(extra):
         data["tools"].append({"slug": k, "url": f"/{k}/", "navLabel": "工具" + k, "footerLabel": "工具" + k, "favKey": k, "favLabel": f"測試工具{i + 1}"})
     allkeys = KEYS + extra
-    html = sync.sync_page("pen-name/index.html", (ROOT / "pen-name/index.html").read_text(encoding="utf-8"), data, ROOT / "partials", [])
+    html = sync.sync_page("pen-name/index.html", (ROOT / "pen-name/index.html").read_text(encoding="utf-8"), data, ROOT, [])
     add = "".join('%s:{label:%s,dir:"%s",meaningFallback:""},' % (k, json.dumps(data["tools"][-len(extra) + i]["favLabel"], ensure_ascii=False), k) for i, k in enumerate(extra))
     js = (ROOT / "js/shared.js").read_text(encoding="utf-8")
     ok(js.count("const FAV_TOOLS = {") == 1, "找得到 FAV_TOOLS")
@@ -617,9 +619,15 @@ def part_early(site):
 def part_others(site):
     js = (ROOT / "js/shared.js").read_text(encoding="utf-8")
     block = js[js.index("const FAV_TOOLS = {"):js.index("const favState")]
-    ok(re.findall(r"^    (\w+): \{$", block, re.M) == KEYS, "FAV_TOOLS 與 tools.json 的 favKey 一致")
-    ok(re.findall(r'label: "(.+?)"', block) == [LABEL[k] for k in KEYS], "FAV_TOOLS 與 tools.json 的名稱一致")
-    old = [str(p.relative_to(ROOT)) for d in ("css", "js", "partials") for p in (ROOT / d).glob("*") if re.search(r"fav-tab|favTab", p.read_text(encoding="utf-8"))]
+    ok(re.findall(r"^    (\w+): \{$", block, re.M) == [t["favKey"] for t in ALL_TOOLS], "FAV_TOOLS 與 tools.json 的 favKey 一致")
+    ok(re.findall(r'label: "(.+?)"', block) == [t["favLabel"] for t in ALL_TOOLS], "FAV_TOOLS 與 tools.json 的名稱一致")
+    # 逐個工具比語言與網址；FAV_TOOLS 和 tools.json 一樣，沒填 lang 就是中文
+    entries = dict(re.findall(r"^    (\w+): \{$(.*?)^    \},$", block, re.M | re.S))
+    langs = {k: (re.findall(r'^      lang: "(.+?)"', v, re.M) or ["zh"])[0] for k, v in entries.items()}
+    ok(langs == {t["favKey"]: t.get("lang", "zh") for t in ALL_TOOLS}, "FAV_TOOLS 與 tools.json 的語言一致", langs)
+    dirs = {k: re.findall(r'^      dir: "(.+?)"', v, re.M) for k, v in entries.items()}
+    ok(dirs == {t["favKey"]: [t["url"].strip("/")] for t in ALL_TOOLS}, "FAV_TOOLS 的 dir 與 tools.json 的網址一致", dirs)
+    old = [str(p.relative_to(ROOT)) for d in ("css", "js", "partials") for p in (ROOT / d).rglob("*") if p.is_file() and re.search(r"fav-tab|favTab", p.read_text(encoding="utf-8"))]
     ok(not old, "沒有殘留舊標籤程式", old)
     pages = ["/common-name/", "/name-translate/", "/", "/faq", "/privacy", "/articles/"] + ["/articles/" + p.stem for p in sorted((ROOT / "articles").glob("*.html"))[:60:6] if p.stem != "index"]
     for path in pages:

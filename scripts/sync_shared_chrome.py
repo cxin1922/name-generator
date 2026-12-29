@@ -1,24 +1,40 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-把全站共用區塊（頁首導覽、頁尾、工具頁「我的收藏」）依 data/tools.json 重新產生，
-寫回每個頁面。
+把全站共用區塊（頁首導覽、頁尾、工具頁「我的收藏」等）依 data/tools.json 與
+data/site-languages.json 重新產生，寫回每個頁面。
 
 用法：在 repo 根目錄執行
     python scripts/sync_shared_chrome.py           # 寫回有變動的頁面
     python scripts/sync_shared_chrome.py --check   # 只檢查不寫入，有頁面不同步就回傳 1
 
 做的事：
-1. 讀 data/tools.json（工具清單與站台層級設定）。
-2. 用 partials/ 底下的版型渲染出三種區塊：
-       HEADER  ← partials/header.html
-       FOOTER  ← partials/footer.html
-       FAVTABS ← partials/favtabs.html（只有工具頁有這組標記）
+1. 讀 data/tools.json（工具清單與站台層級設定）與 data/site-languages.json（語言與頁面對應表）。
+2. 用版型渲染出五種區塊。中文用 partials/，其他語言用設定裡的 partials 資料夾（例如 partials/en/）：
+       HEADER   ← header.html
+       FOOTER   ← footer.html
+       FAVTABS  ← favtabs.html（只有工具頁有這組標記）
+       GA4      ← ga4.html
+       HREFLANG ← hreflang.html（目前還沒有頁面放這組標記）
 3. 掃描網站頁面（範圍跟 build_sitemap.py 相同，排除 docs/、partials/ 等），
    在每頁找 <!-- SHARED:名稱:START --> 與 <!-- SHARED:名稱:END --> 兩行註解，
    把中間的內容換成渲染結果。定位只靠這兩個註解，不看 CSS class，
    之後改版換 class 也不受影響。
 4. 頁面裡任何位置有 <!-- SHARED:名稱:SKIP --> 的話，這頁的這個區塊不動。
+
+語言：看頁面路徑第一段判斷（/en/ 底下是英文，沒有語言目錄的是中文），再用該語言的工具清單、
+site 設定與版型。tools.json 的工具沒填 lang 就是中文；中文以外的 site 設定寫在 siteByLang。
+設定有缺漏、對應表寫了不存在的頁面、頁面的 <html lang> 和路徑不符、缺版型時都會停下來報錯，
+不會改用中文，也不會寫入任何頁面。
+
+版型可以用的變數：
+    site       該語言的站台設定
+    tools      該語言的工具
+    lang       這一頁的語言（data/site-languages.json 的那一筆）
+    langLinks  語言切換連結，每筆有 label、url、htmlLang、current（這一頁的語言是 page，其他是 false，
+               可直接當 aria-current 的值）。有對應頁就連對應頁，沒有就連該語言首頁；只有一種語言時是空清單
+    hreflangs  要標 hreflang 的頁面，每筆有 hreflang、url（完整網址，包含這一頁自己）；沒有時是空清單
+    current、others  只有 FAVTABS 有
 
 新頁面怎麼接上：從任何一個現有頁面複製頁首、頁尾（連同 SHARED 標記），
 跑一次這支腳本就會補成最新內容。頁面沒有某組標記就不會被動到；
@@ -45,13 +61,14 @@ from pathlib import Path
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_sitemap import find_html_files  # noqa: E402  掃描範圍跟 sitemap 一致
+from build_sitemap import BASE_URL, find_html_files, to_clean_url  # noqa: E402  掃描範圍與網址跟 sitemap 一致
 
 BLOCKS = {
     "HEADER": "header.html",
     "FOOTER": "footer.html",
     "FAVTABS": "favtabs.html",
     "GA4": "ga4.html",
+    "HREFLANG": "hreflang.html",
 }
 
 # 頁面有這些元素卻沒有對應標記時，提醒可能是漏標
@@ -139,8 +156,133 @@ def render_nodes(nodes, ctx, name):
 
 
 def render(name, template_dir, ctx):
-    text = (template_dir / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+    path = template_dir / name
+    if not path.is_file():
+        raise SystemExit(f"錯誤：找不到版型 {path}")
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
     return render_nodes(parse_template(text, name), ctx, name)
+
+
+# ---------- 語言 ----------
+
+LANGUAGE_FIELDS = {"code": str, "prefix": str, "htmlLang": str, "hreflang": str,
+                   "partials": str, "label": str, "home": str, "enabled": bool}
+# 第一段看起來像語言代碼（ja、pt-br）卻沒有設定時要報錯，不能當成中文頁
+LANGUAGE_DIR_RE = re.compile(r"[a-z]{2}(-[a-z]{2,4})?", re.I)
+HTML_LANG_RE = re.compile(r"<html\b[^>]*\slang=[\"']([^\"']*)[\"']", re.I)
+
+
+def load_config(root):
+    """讀工具清單與語言設定，合成一份給 sync_page 用。"""
+    data = json.loads((root / "data" / "tools.json").read_text(encoding="utf-8"))
+    langs = json.loads((root / "data" / "site-languages.json").read_text(encoding="utf-8"))
+    return {**data, "languages": langs["languages"], "pageGroups": langs["pageGroups"]}
+
+
+def default_language(data):
+    return next(lang for lang in data["languages"] if lang["prefix"] == "")
+
+
+def tool_language(tool, data):
+    """工具的語言代碼，沒填就是預設語言（中文）。"""
+    return tool.get("lang", default_language(data)["code"])
+
+
+def language_for_page(rel_path, data):
+    """看路徑第一段判斷語言；沒有語言目錄的是預設語言（中文）。"""
+    first, slash, _ = rel_path.partition("/")
+    if slash:
+        for lang in data["languages"]:
+            if lang["prefix"] == first:
+                return lang
+        if LANGUAGE_DIR_RE.fullmatch(first):
+            raise SystemExit(f"錯誤：{rel_path} 在 /{first}/ 底下，但 data/site-languages.json 沒有這個語言")
+    return default_language(data)
+
+
+def check_config(data, pages):
+    """檢查語言設定、工具語言與頁面對應表，任何一項不對就停下來。pages 是全站頁面的相對路徑。"""
+    where = "data/site-languages.json"
+    languages = data["languages"]
+    for lang in languages:
+        for field, kind in LANGUAGE_FIELDS.items():
+            if not isinstance(lang.get(field), kind):
+                raise SystemExit(f"錯誤：{where} 的語言 {lang.get('code', '（沒有 code）')} 缺少 {field} 或型別不對")
+    for field in ("code", "prefix"):
+        values = [lang[field] for lang in languages]
+        if len(set(values)) != len(values):
+            raise SystemExit(f"錯誤：{where} 有語言的 {field} 重複")
+    if [lang["enabled"] for lang in languages if lang["prefix"] == ""] != [True]:
+        raise SystemExit(f"錯誤：{where} 要有一個 prefix 是空字串、而且已啟用的語言（預設語言）")
+
+    by_code = {lang["code"]: lang for lang in languages}
+    page_lang = {to_clean_url(p): language_for_page(p, data)["code"] for p in pages}
+
+    def check_url(url, code, what):
+        if url not in page_lang:
+            raise SystemExit(f"錯誤：{where} {what}寫的 {url} 不存在")
+        if page_lang[url] != code:
+            raise SystemExit(f"錯誤：{where} {what}寫的 {url} 不是 {code} 的頁面")
+
+    for lang in languages:
+        if lang["enabled"]:
+            check_url(lang["home"], lang["code"], f"{lang['code']} 的 home ")
+
+    seen = set()
+    for i, group in enumerate(data["pageGroups"], 1):
+        what = f"pageGroups 第 {i} 組"
+        if not all(isinstance(group.get(field), bool) for field in ("switch", "hreflang")):
+            raise SystemExit(f"錯誤：{where} {what}的 switch、hreflang 都要填 true 或 false")
+        if not isinstance(group.get("pages"), dict) or len(group["pages"]) < 2:
+            raise SystemExit(f"錯誤：{where} {what}的 pages 至少要有兩種語言")
+        for code, url in group["pages"].items():
+            if code not in by_code:
+                raise SystemExit(f"錯誤：{where} {what}用了沒有設定的語言 {code}")
+            check_url(url, code, what)
+            if url in seen:
+                raise SystemExit(f"錯誤：{where} {what}的 {url} 重複出現")
+            seen.add(url)
+
+    for tool in data["tools"]:
+        code = tool_language(tool, data)
+        if code not in by_code:
+            raise SystemExit(f"錯誤：data/tools.json 的 {tool['url']} 用了沒有設定的語言 {code}")
+        if language_for_page(tool["url"].strip("/") + "/index.html", data)["code"] != code:
+            raise SystemExit(f"錯誤：data/tools.json 的 {tool['url']} 語言是 {code}，和網址不符")
+
+
+def language_context(rel_path, data):
+    """這一頁的語言，以及版型要用的切換連結與 hreflang。"""
+    lang = language_for_page(rel_path, data)
+    url = to_clean_url(rel_path)
+    group = next((g for g in data["pageGroups"] if g["pages"].get(lang["code"]) == url), None)
+    enabled = [l for l in data["languages"] if l["enabled"]]
+
+    links = []
+    for other in enabled:
+        if other is lang:
+            target = url
+        else:
+            target = (group["pages"].get(other["code"]) if group and group["switch"] else None) or other["home"]
+        links.append({"label": other["label"], "url": target, "htmlLang": other["htmlLang"],
+                      "current": "page" if other is lang else "false"})
+
+    alternates = []
+    if group and group["hreflang"] and lang["enabled"]:
+        alternates = [{"hreflang": l["hreflang"], "url": BASE_URL + group["pages"][l["code"]]}
+                      for l in enabled if l["code"] in group["pages"]]
+    # 只有自己一種語言時沒有東西可切換，也不用標
+    return lang, {"lang": lang, "langLinks": links if len(links) > 1 else [],
+                  "hreflangs": alternates if len(alternates) > 1 else []}
+
+
+def site_for_language(lang, data):
+    if lang is default_language(data):
+        return data["site"]
+    site = data.get("siteByLang", {}).get(lang["code"])
+    if site is None:
+        raise SystemExit(f"錯誤：data/tools.json 的 siteByLang 沒有 {lang['code']}")
+    return site
 
 
 # ---------- 頁面 ----------
@@ -157,7 +299,13 @@ def tool_for_page(rel_path, tools):
     return None
 
 
-def sync_page(rel_path, text, data, template_dir, warnings):
+def sync_page(rel_path, text, data, root, warnings):
+    lang, lang_ctx = language_context(rel_path, data)
+    template_dir = root / lang["partials"]
+    declared = HTML_LANG_RE.search(text)
+    if declared and declared.group(1) != lang["htmlLang"]:
+        raise SystemExit(f"錯誤：{rel_path} 的 <html lang> 是 {declared.group(1)}，依路徑應該是 {lang['htmlLang']}")
+    tools = [t for t in data["tools"] if tool_language(t, data) == lang["code"]]
     new_text = text
     for block, template in BLOCKS.items():
         start, end, skip = marker(block, "START"), marker(block, "END"), marker(block, "SKIP")
@@ -174,10 +322,12 @@ def sync_page(rel_path, text, data, template_dir, warnings):
         i, j = new_text.index(start), new_text.index(end)
         if j < i:
             raise SystemExit(f"錯誤：{rel_path} 的 SHARED:{block} END 在 START 前面")
-        ctx = {"site": data["site"], "tools": data["tools"]}
+        if declared is None:
+            raise SystemExit(f"錯誤：{rel_path} 沒有 <html lang>，js/shared.js 會判斷不出語言")
+        ctx = {"site": site_for_language(lang, data), "tools": tools, **lang_ctx}
         if block == "FAVTABS":
             # 收藏只列有收藏功能的工具（tools.json 有填 favKey 的），例如菜市場名查詢沒有收藏
-            fav_tools = [t for t in data["tools"] if t.get("favKey")]
+            fav_tools = [t for t in tools if t.get("favKey")]
             ctx["tools"] = fav_tools
             current = tool_for_page(rel_path, fav_tools)
             if current is None:
@@ -185,7 +335,7 @@ def sync_page(rel_path, text, data, template_dir, warnings):
             ctx["current"] = current
             ctx["others"] = [t for t in fav_tools if t is not current]
         body = render(template, template_dir, ctx)
-        if not body.endswith("\n"):
+        if body and not body.endswith("\n"):
             body += "\n"
         new_text = new_text[: i + len(start)] + "\n" + body + new_text[j:]
     return new_text
@@ -199,23 +349,29 @@ def main():
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent.parent
-    data = json.loads((root / "data" / "tools.json").read_text(encoding="utf-8"))
-    template_dir = root / "partials"
+    data = load_config(root)
 
-    changed, warnings = [], []
+    changed, warnings, output = [], [], []
     pages = sorted(find_html_files(root))
+    check_config(data, pages)
     for rel_path in pages:
         path = root / rel_path
         raw = path.read_bytes().decode("utf-8")
         crlf = "\r\n" in raw
         text = raw.replace("\r\n", "\n")
-        new_text = sync_page(rel_path, text, data, template_dir, warnings)
+        new_text = sync_page(rel_path, text, data, root, warnings)
         if new_text != text:
             changed.append(rel_path)
-            if not args.check:
-                out = new_text.replace("\n", "\r\n") if crlf else new_text
-                path.write_bytes(out.encode("utf-8"))
+            output.append((path, new_text.replace("\n", "\r\n") if crlf else new_text))
+    # 全部渲染成功才寫入，中途報錯時不會只改到一半的頁面
+    if not args.check:
+        for path, out in output:
+            path.write_bytes(out.encode("utf-8"))
 
+    for lang in data["languages"]:
+        n = sum(language_for_page(p, data) is lang for p in pages)
+        if n and not lang["enabled"]:
+            warnings.append(f"{lang['code']} 還沒啟用，但已經有 {n} 個頁面，上線後網址打得開，也會進 sitemap.xml")
     for w in warnings:
         print("警告：" + w)
     print(f"掃描 {len(pages)} 個頁面，{len(changed)} 個{'需要' if args.check else '已'}更新。")

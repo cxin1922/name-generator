@@ -74,23 +74,22 @@ def build_sitemap_urls(root: Path):
     flat_pages = []      # 根目錄下的單檔頁面，例如 /faq、/about
     hub_dirs = {}        # 目錄底下除了 index.html 還有其他頁面，例如 /articles/
 
-    # 先找出每個「目錄首頁」底下實際還有哪些其他頁面（用來判斷是 leaf 還是 hub）
-    dir_children = {}
+    # 先找出每個「目錄首頁」底下實際還有哪些其他頁面（用來判斷是 leaf 還是 hub）。
+    # 目錄可能有好幾層（例如 /en/ 與 /en/articles/），每個頁面只算在最靠近的那一層，才不會重複輸出。
+    dir_children = {url: [] for url in urls if url != "/" and url.endswith("/")}
     for url in urls:
-        if url == "/" or not url.endswith("/"):
+        if url.endswith("/"):
             continue
-        children = [
-            u for u in urls
-            if u != url and u.startswith(url) and not u.endswith("/")
-        ]
-        dir_children[url] = sorted(children)
+        parents = [d for d in dir_children if url.startswith(d)]
+        if parents:
+            dir_children[max(parents, key=len)].append(url)
 
     for url in urls:
         if url == "/":
             home.append(url)
         elif url.endswith("/"):
             if dir_children.get(url):
-                hub_dirs[url] = dir_children[url]
+                hub_dirs[url] = sorted(dir_children[url])
             else:
                 leaf_dirs.append(url)
         else:
