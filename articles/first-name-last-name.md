@@ -4,7 +4,7 @@
 
 First name 是姓還是名？**First name 是名，last name 是姓。**填英文表單照護照分欄就好：**姓填 last name，名字兩個字一起填 first name，護照沒有中間名就讓 middle name 空著。**以虛構的「陳品妤」為例，last name 填 CHEN，first name 填 PIN-YU。
 
-分不出哪個是姓，看護照最快。我國護照的外文姓名把姓寫在前面，用逗號和名字隔開，例如外交部領事事務局（以下簡稱領務局）舉的「CHEN, LI-LING」：**逗號前面是 last name，逗號後面是 first name。**容易填反，是因為英文習慣先名後姓，「first」指的是排在前面的名，和中文姓名的順序相反。護照拼法本身怎麼決定，可以看〈[護照英文名字可以自己選嗎？拼音規則與外文別名規定](/articles/huzhao-yingwen-mingzi)〉。
+分不出哪個是姓，看護照最快。我國護照的外文姓名把姓寫在前面，用逗號和名字隔開，例如外交部領事事務局（以下簡稱領務局）舉的「CHEN, LI-LING」：**逗號前面是 last name，逗號後面是 first name。**容易填反，是因為英文習慣先名後姓，「first」指的是排在前面的名，和中文姓名的順序相反。護照拼法本身怎麼決定，可以看〈[護照英文名字可以自己選嗎？拼音規則與外文別名規定](/articles/huzhao-yingwen-mingzi)〉。英文裡常見的 last name 和意思，整理在〈[英文姓氏有哪些？常見姓氏的意思、來源，和美國姓氏排名](/articles/yingwen-xingshi)〉。
 
 > ✎ 還沒有英文名字？想先挑一個，可以到[英文名字產生器](/english-name/)逛逛，挑好再回來對照護照怎麼填。
 

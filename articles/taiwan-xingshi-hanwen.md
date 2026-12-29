@@ -99,6 +99,6 @@
 
 廖和賴沒有出現在普查表裡。這張表只列 5 人以上的姓，所以看不出是沒有人姓，還是人數太少。
 
-台灣的人數依內政部 112 年版統計，更多名次和各縣市的第一大姓，可以看〈[台灣姓氏排名：前十大姓占一半以上，各縣市的第一大姓是誰](/articles/taiwan-xingshi-paiming)〉。
+台灣的人數依內政部 112 年版統計，更多名次和各縣市的第一大姓，可以看〈[台灣姓氏排名：前十大姓占一半以上，各縣市的第一大姓是誰](/articles/taiwan-xingshi-paiming)〉。日本的大姓則整理在〈[日本姓氏排名：前十大姓氏怎麼念，和台灣的大姓差在哪](/articles/riben-xingshi-paiming)〉。
 
 資料來源，都在 2026 年 12 月 25 日讀取。台灣姓氏：內政部戶政司[《全國姓名統計分析》112 年版](https://www.ris.gov.tw/documents/data/5/2/112namestat.pdf)表五十七，基準日是民國 112 年 6 月 30 日。拼寫規則：韓文正書法[第 11 項](https://korean.go.kr/kornorms/regltn/regltnView.do?regltn_code=0001&regltn_no=11)、[第 12 項](https://korean.go.kr/kornorms/regltn/regltnView.do?regltn_code=0001&regltn_no=12)，[外來語標記法](https://korean.go.kr/kornorms/regltn/regltnView.do?regltn_code=0003)第 4 章第 2 節，[行政文書的外國人姓名標記標準](https://www.law.go.kr/LSW/admRulInfoP.do?admRulSeq=2100000249640)第 6 條，[家族關係登記例規第 722 號](https://www.law.go.kr/LSW/admRulInfoP.do?admRulSeq=2200000101351)，北韓[《朝鮮語規範集》2010 年版](https://ko.wikisource.org/wiki/%EC%A1%B0%EC%84%A0%EB%A7%90_%EA%B7%9C%EB%B2%94%EC%A7%91_%282010%EB%85%84%29/%EB%A7%9E%EC%B6%A4%EB%B2%95)第 25 項。韓國人數：韓國國家數據處[2015 年人口普查](https://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1IN15SD)。護照拼法：國立國語院[〈성씨의 로마자 표기 정책 마련 연구〉](https://www.korean.go.kr/front/reportData/reportDataView.do?mn_id=45&report_seq=608)（2011）。葉的姓氏義項：[《標準國語大辭典》](https://kdict.korean.go.kr/standard/search/searchResult.do?searchKeyword=섭)。近似注音是本站轉寫的。
