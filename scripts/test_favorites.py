@@ -18,11 +18,12 @@
     ten     模擬 10 個工具；廣告版位讓位
     clear   清空全部收藏：出現條件、取消與確認、其他本機資料不受影響、其他分頁同步
     unsaved 瀏覽器封鎖儲存或額度已滿：收藏、取消、清空沒有真的寫進去時要說沒有成功（抽屜另測英文頁），正常時訊息不變
+    lang    瀏覽器翻譯把 <html lang> 改成別的語言後，產生、收藏、抽屜、清空的文字與總數都維持原本的語言（英文工具頁與筆名頁）
     early   字庫延遲或載入失敗時，五個工具頁的收藏都能用
     others  菜市場名頁、日韓文名字翻譯頁、文章頁、首頁等沒有這顆按鈕；tools.json 與 FAV_TOOLS 對得上（所有語言的工具都比對）
     stats   中文頁的流量統計只在正式網域載入（英文頁要先同意，由 scripts/check_en_site.py 測）（和收藏無關，借用這裡的瀏覽器）。正式網域用攔截模擬，會從 googletagmanager.com
             下載真的 gtag.js，需要網路；統計請求一律攔下回 204，不會送出
-others 與 unsaved 以外的段落只測中文工具頁；不同語言的收藏互不影響由 scripts/test_site_languages.py 測。
+others、unsaved、lang 以外的段落只測中文工具頁；不同語言的收藏互不影響由 scripts/test_site_languages.py 測。
 任何一項不符就印出來並以結束碼 1 結束。
 """
 import base64
@@ -35,7 +36,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
-PARTS = ["layout", "toggle", "switch", "share", "keys", "ten", "clear", "unsaved", "early", "others", "stats"]
+PARTS = ["layout", "toggle", "switch", "share", "keys", "ten", "clear", "unsaved", "lang", "early", "others", "stats"]
 OPT = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
 BASE = "http://127.0.0.1:9"  # 只是名義上的網址，內容由 serve() 從檔案供應；本機網址才能用剪貼簿
 
@@ -676,6 +677,67 @@ def part_unsaved(site):
     js = (ROOT / "js/chinese-name.js").read_text(encoding="utf-8")
     for kind in ("save", "remove"):
         ok(all(json.dumps(x) in js for x in UNSAVED["en"][kind].split("\n")), f"英文工具的{kind}訊息和這裡一致")
+
+
+def part_lang(site):
+    """瀏覽器翻譯可能在頁面載入後改掉 <html lang>。改掉後走一遍流程，介面文字要和沒改時完全相同。"""
+    said = lambda page: page.locator("#ng-toast").text_content()
+
+    def walk(key, url, lang):
+        store = {"pen": favs("pen"), "baby": favs("baby"), "novel": favs("novel"), "chinese": [dict(favs("chinese", 1)[0], fullName="江雅文", name="江雅文")]}
+        page = site.open(url, 375, store, seen=False)
+        page.set_default_timeout(5000)
+        if lang:
+            page.evaluate("(l) => { document.documentElement.lang = l; }", lang)
+        got, asked = {}, []
+
+        def confirm(d):
+            asked.append(d.message)
+            d.accept()
+
+        page.on("dialog", confirm)
+        if key == "chinese":
+            page.fill("#first-name", "Emma")
+        page.click("#btn-generate")
+        fav = page.locator("#candidate-grid [data-fav-id]")
+        fav.first.wait_for()
+        page.click("#btn-more" if key == "chinese" else "#btn-regenerate")
+        actions = page.locator("#candidate-grid .candidate-actions").first.locator("button")
+        got["候選卡按鈕"] = actions.all_inner_texts()
+        fav.first.click()
+        got["收藏"] = [fav.first.inner_text(), said(page), total(page), page.locator("#fav-open").get_attribute("aria-label")]
+        open_drawer(page)
+        got["抽屜"] = [page.locator("#fav-drawer-title").inner_text(), page.locator("#fav-storage-warning").inner_text(), chips(page),
+                     page.locator("#favorites-grid .candidate-actions").first.locator("button").all_inner_texts(),
+                     page.locator("#fav-drawer-clear").inner_text(), page.locator("#fav-clear-all").text_content()]
+        page.locator("#favorites-grid [data-fav-id]").first.click()
+        got["取消收藏"] = [said(page), fav.first.inner_text(), total(page)]
+        page.click("#fav-drawer-clear")
+        got["清空這個工具"] = [said(page), total(page)]
+        if key == "pen":
+            page.click('[data-fav-switch="baby"]')
+            got["跨工具說明"] = page.locator("#fav-drawer-cross-note").inner_text()
+            page.click("#fav-clear-all")
+            got["清空全部"] = [said(page), total(page)]
+        got["確認訊息"] = asked
+        got["剩下的收藏"] = page.evaluate("['pen', 'baby', 'novel', 'chinese'].map((k) => JSON.parse(localStorage['ng_favorites_' + k] || '[]').length)")
+        page.context.close()
+        return got
+
+    chinese = next(t for t in ALL_TOOLS if t["favKey"] == "chinese")
+    for key, url, words, left in [("chinese", chinese["url"], ["Save", "Saved", "Share", "Name saved"], [4, 2, 1, 0]), ("pen", URL["pen"], ["收藏", "已收藏", "分享", "已加入收藏"], [0, 0, 0, 1])]:
+        base = walk(key, url, None)
+        buttons, saved = base["候選卡按鈕"], base["收藏"]
+        ok(words[0] in buttons and words[2] in buttons and [saved[0], saved[1]] == [words[1], words[3]] and base["剩下的收藏"] == left, f"{url} 沒改 lang 時的文字與收藏", base)
+        for lang in ("ja", "zh-TW", "en"):
+            try:
+                got = walk(key, url, lang)
+            except Exception as e:
+                ok(False, f"{url} lang 改成 {lang}，流程走不完", str(e).splitlines()[0])
+                continue
+            for step in base:
+                ok(got[step] == base[step], f"{url} lang 改成 {lang}，{step}", got[step])
+            ok(not re.search(r"\[\w+\]", json.dumps(got, ensure_ascii=False)), f"{url} lang 改成 {lang}，沒有方括號代號")
 
 
 def part_early(site):

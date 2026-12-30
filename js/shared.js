@@ -7,10 +7,9 @@
 
 const NG = (function () {
   // ---------- 語言與共用介面文字 ----------
-  // 頁面語言看 <html lang>，zh-Hant 等都算 zh。用到時才讀，scripts/ 的測試沒有完整網頁也能執行這支檔案。
-  function pageLang() {
-    return (document.documentElement.lang || "").toLowerCase().split("-")[0];
-  }
+  // 頁面語言看 <html lang>，zh-Hant 等都算 zh。只在載入時讀一次：瀏覽器的翻譯功能之後可能改掉 lang，介面文字與收藏要維持原本的語言。
+  // scripts/ 的測試沒有完整網頁（沒有 documentElement）也能執行這支檔案。
+  const PAGE_LANG = ((document.documentElement && document.documentElement.lang) || "").toLowerCase().split("-")[0];
 
   // 收藏、複製、分享等共用介面文字，一種語言一組，一律透過 uiText 讀。{名稱} 會換成呼叫時傳的值。
   // 收藏抽屜的標題、空狀態等寫在 HTML 裡的文字在 partials/favtabs.html。
@@ -71,7 +70,7 @@ const NG = (function () {
 
   // 這個語言沒有這個鍵時顯示 [鍵名] 並報錯，不改用中文，漏翻才看得出來。
   function uiText(key, values) {
-    const lang = pageLang();
+    const lang = PAGE_LANG;
     const text = UI_TEXT[lang] && UI_TEXT[lang][key];
     if (!text) {
       console.error("shared.js 沒有這個語言的文字：" + lang + " / " + key);
@@ -351,7 +350,7 @@ const NG = (function () {
 
   // 和目前頁面同語言的工具。總數、切換鈕、清空全部都只算這些，不會動到另一個語言的收藏。
   function pageFavTools() {
-    const lang = pageLang();
+    const lang = PAGE_LANG;
     return Object.keys(FAV_TOOLS).filter((tool) => (FAV_TOOLS[tool].lang || "zh") === lang);
   }
 
@@ -898,7 +897,7 @@ const NG = (function () {
     // 只在 open() 判斷：抽屜開著時切換工具不重新判斷，提示在這次打開期間維持顯示，關掉再開才消失。
     // localStorage 不可用（隱私模式等）時讀寫都會丟例外，這種情況收藏本來就存不住，每次打開都提醒。
     // 其他語言的頁面另用一把旗標，看過中文提醒的人第一次用英文工具時還是會看到；中文的鍵名不能改，否則舊使用者會再看到一次。
-    const STORAGE_WARNING_KEY = "ng_fav_warning_seen" + (pageLang() === "zh" ? "" : "_" + pageLang());
+    const STORAGE_WARNING_KEY = "ng_fav_warning_seen" + (PAGE_LANG === "zh" ? "" : "_" + PAGE_LANG);
     const storageWarning = document.createElement("p");
     storageWarning.className = "fav-storage-warning";
     storageWarning.id = "fav-storage-warning";
