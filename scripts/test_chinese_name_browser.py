@@ -5,7 +5,7 @@
 用法（從專案根目錄執行，不用開伺服器，需要 Playwright）：
     python -X utf8 scripts/test_chinese_name_browser.py [--shots=資料夾]
 內容由專案檔案供應，不連外。檢查：按下按鈕才載入、載入失敗重試、表單連動、產生與再產生、錯誤訊息、畫面切換與返回鍵、
-收藏存不進去時的訊息、隱私逐欄位（暫存、長期儲存、網址、請求、主控台、分享、收藏抽屜再分享）、單張與全部的分享連結、語音、鍵盤、人名不用紅色、說明區、寬度。
+收藏存不進去時的訊息、隱私逐欄位（暫存、長期儲存、網址、請求、主控台、分享、收藏抽屜再分享）、單張與全部的分享連結、Copy all 3、語音、鍵盤、人名不用紅色、說明區、寬度。
 結束碼 1 表示有不符。
 """
 import base64
@@ -205,7 +205,7 @@ with sync_playwright() as p:
     v.make("Kevin", "Smith")
     want = ["Kevin", "Smith", "Male", ["Luck & hope"]]
     ok(view() == "0010" and q() == "step=result" and top() == 0, "產生後表單收起，捲到最上面", [view(), q(), top()])
-    ok(page.locator(".result-toolbar button").all_inner_texts() == ["Clear all"] and page.locator("#result-section .result-actions-bottom button").all_inner_texts() == ["Show 3 more", "Edit choices", "Share all 3"], "結果畫面的按鈕")
+    ok(page.locator(".result-toolbar button").all_inner_texts() == ["Clear all"] and page.locator("#result-section .result-actions-bottom button").all_inner_texts() == ["Show 3 more", "Edit choices", "Share all 3", "Copy all 3"], "結果畫面的按鈕")
     first, length = v.names(), page.evaluate("history.length")
     page.click("#btn-more")
     second = v.names()
@@ -275,8 +275,10 @@ with sync_playwright() as p:
             char, _, text = fact.rpartition(":")
             ok(text in results[i] and char in name, f"說明區 {name} 和結果卡相同", [fact, results[i]])
     ok("whichechoestheSinSmith" in flat(page.inner_text(".cng-guide")) and all("宋echoestheSinSmith" in x for x in results), "說明區姓的說明和三張結果卡相同", results)
-    links = page.locator(".cng-guide a").evaluate_all("(es) => es.map((e) => [e.textContent, e.getAttribute('aria-label')])")
+    links = page.locator(".cng-guide .home-source a").evaluate_all("(es) => es.map((e) => [e.textContent, e.getAttribute('aria-label')])")
     ok([x[0] for x in links] == ["see entry"] * 2 and [x[1] for x in links] == [f"See entry for {n}, in Chinese" for n in ("Nicole Kidman", "Emma Nevada")], "說明區出處連結不放人名，報讀文字分得出是哪一筆", links)
+    guide_hrefs = page.locator(".cng-guide a").evaluate_all("(es) => es.filter((e) => !e.closest('.home-source')).map((e) => e.getAttribute('href'))")
+    ok(guide_hrefs == ["/en/articles/how-to-write-your-name-in-chinese", "/en/articles/easy-to-pronounce-chinese-names", "/en/articles/taiwanese-names"], "說明區非出處連結依序指向三篇文章", guide_hrefs)
     forms = [[flat(x) for x in row.locator("td").all_inner_texts()] for row in page.locator(".cng-guide-forms tbody tr").all()[1:]]
     ok(forms[0][0] == real[0] and flat(page.locator("#candidate-grid .cng-simplified").first.inner_text()) == forms[0][1] != forms[0][0], "說明區繁簡不同的例子", forms)
     page.click("#btn-more")
@@ -290,6 +292,73 @@ with sync_playwright() as p:
     v = Visit(browser, java_script_enabled=False)
     v.go()
     ok(v.page.is_visible(".cng-guide h2"), "沒有 JavaScript 也看得到說明區")
+    v.ctx.close()
+
+    # Copy all 3：貼給別人看的純文字，內容要和卡片一致，不含輸入的英文名字、大略唸法與來源說明
+    def expected(page):
+        """從畫面上的卡片組出應該複製到的名字段落"""
+        return page.evaluate("""() => [...document.querySelectorAll('#candidate-grid article')].map((a) => {
+          const t = (e) => e.textContent.trim(), simp = a.querySelector('.cng-simplified');
+          const row = [...a.querySelectorAll('.cng-row')].find((r) => t(r.querySelector('dt')) === 'Pinyin');
+          return [t(a.querySelector('.candidate-name')) + (simp ? ' (Simplified: ' + t(simp) + ')' : ''),
+            'Pinyin: ' + [...row.querySelectorAll('dd')].map(t).join(' / '),
+            ...[...a.querySelectorAll('.cng-chars li')].map((li) => t(li.firstElementChild) + ': ' + t(li.querySelector('.cng-char-text').lastElementChild))].join('\\n');
+        })""")
+
+    def copied(v, what, secret):
+        """按 Copy all，核對整段文字，回傳名字段落與網址"""
+        v.page.click("#btn-copy-all")
+        text, want = v.clip(), expected(v.page)
+        said = v.page.inner_text("#ng-toast")
+        v.page.click("#btn-share-all")
+        ok(text == "\n\n".join([*want, v.clip()]), f"{what}：內容和卡片一致，最後是分享全部的網址", [text, want])
+        ok(said == f"Copied {len(want)} names with pinyin and meanings", f"{what}：成功訊息", said)
+        *blocks, url = text.split("\n\n")
+        ok(shared(url, "sharedAll") == [{"name": n.replace("\n", "")} for n in v.names()], f"{what}：網址只有中文名", url)
+        leak = re.compile(secret + "|Sounds roughly|Why it was chosen|echoes|You chose", re.I)
+        ok(not leak.search("\n".join(blocks)) and not leak.search(json.dumps(shared(url, "sharedAll"))) and not leak.search(unquote(url)), f"{what}：沒有英文名字、大略唸法與來源說明", text)
+        return blocks, url
+
+    v = Visit(browser)
+    v.go()
+    page = v.page
+    page.click("#gender-row [data-value=M]")
+    page.locator("#meaning-row .option-btn", has_text="Luck & hope").click()
+    v.make("Kevin", "Smith")
+    blocks, url = copied(v, "有姓", "kevin|smith")
+    ok(blocks[0] == "宋嘉瑋 (Simplified: 宋嘉玮)\nPinyin: Sòng Jiāwěi\n宋: a Chinese family name; also the name of the Song dynasty\n嘉: fine, beautiful; auspicious\n瑋: a kind of jade; rare", "有姓、繁簡不同的寫法", blocks[0])
+    old = v.names()
+    page.click("#btn-more")
+    blocks, url = copied(v, "Show 3 more 之後", "kevin|smith")
+    ok(not {b[:3] for b in blocks} & {n.replace("\n", "") for n in old} and "宋希文\nPinyin: " in "\n\n".join(blocks), "複製的是最新一批，繁簡相同不寫括號", blocks)
+    batch = [n.replace("\n", "") for n in v.names()]
+    for _ in range(40):  # 換到有兩岸讀音不同的一批
+        if any(" / " in b for b in expected(page)):
+            break
+        page.click("#btn-more")
+    blocks, _ = copied(v, "兩岸讀音不同", "kevin|smith")
+    ok(any(re.search(r"^Pinyin: Mainland China \S+ \S+ / Taiwan \S+ \S+$", b, re.M) for b in blocks), "兩岸讀音不同時兩種都寫", blocks)
+    ok(v.errors == [], "Copy all 沒有主控台錯誤", v.errors)
+    v.ctx.close()
+    v = Visit(browser)
+    v.go(url[url.index("?"):])
+    v.page.wait_for_selector("#shared-section:not([hidden])")
+    ok([n.replace("\n", "") for n in v.page.locator("#shared-grid .candidate-name").all_inner_texts()] == batch, "複製的網址打得開同樣三個名字", batch)
+    ok(v.page.is_hidden("#btn-copy-all") and "Copy all" not in v.page.inner_text("#shared-section"), "分享畫面沒有 Copy all")
+    v.ctx.close()
+    v = Visit(browser)
+    v.go()
+    v.make(FIRST, "")
+    blocks, _ = copied(v, "沒姓", FIRST)
+    ok(all(re.match(r"[一-鿿]{2}( \(Simplified: [一-鿿]{2}\))?\n", b) and len(b.split("\n")) == 4 for b in blocks), "沒姓只列名字的兩個字", blocks)
+    v.ctx.close()
+    # 複製失敗：剪貼簿被拒絕，備用做法也丟例外
+    v = Visit(browser, init="navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); document.execCommand = () => { throw new Error('denied'); };")
+    v.go()
+    v.make()
+    v.page.click("#btn-copy-all")
+    v.page.wait_for_timeout(100)
+    ok(v.page.inner_text("#ng-toast") == "Couldn't copy. Please select the text and copy it yourself.", "Copy all 失敗的訊息", v.page.inner_text("#ng-toast"))
     v.ctx.close()
 
     # 收藏：瀏覽器不讓網站儲存或額度已滿時不可以顯示成功，正常時的文字不變
@@ -533,6 +602,8 @@ with sync_playwright() as p:
                 page.check("#common-surname")
             v.make(first, last)
             ok(fits(), f"寬 {width} {shot} 不超出")
+            ok(page.evaluate("""() => { const box = document.querySelector('#result-section .result-actions-bottom').getBoundingClientRect(), b = [...document.querySelectorAll('#result-section .result-actions-bottom button')];
+              return b.length === 4 && b.every((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= box.left - 1 && r.right <= box.right + 1 && e.scrollWidth <= e.clientWidth + 1; }); }"""), f"寬 {width} {shot} 結果區四顆按鈕不超出")
             ok(page.is_hidden(".form-card") and guide(), f"寬 {width} {shot} 結果畫面看得到說明區且不擠壓")
             if SHOTS and (width == 360 or (width == 1280 and shot == "result")):
                 page.mouse.move(0, 0)

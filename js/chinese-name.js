@@ -1112,8 +1112,12 @@ function createCnCore(data) {
     $("#btn-edit-form").addEventListener("click", () => viewHistory.backTo("step1"));
     $("#btn-share-all").addEventListener("click", () => {
       if (picks.length === 0) return;
-      const names = picks.map((o) => o.s + o.g); // 只帶中文名
-      NG.copyText(NG.buildShareAllUrl(names.map((name) => ({ name }))), NG.uiText("shareCopied", { name: names.join(", ") }));
+      NG.copyText(shareAllUrl(), NG.uiText("shareCopied", { name: picks.map((o) => o.s + o.g).join(", ") }));
+    });
+    $("#btn-copy-all").addEventListener("click", () => {
+      if (picks.length === 0) return;
+      const blocks = picks.map((o) => nameText(core.card(o.s + o.g)));
+      NG.copyText([...blocks, shareAllUrl()].join("\n\n"), "Copied " + picks.length + " names with pinyin and meanings");
     });
   }
 
@@ -1236,6 +1240,21 @@ function createCnCore(data) {
       id: TOOL + "-" + c.name, tool: TOOL, fullName: c.name, name: c.name,
       pinyin: place(c.pinyin).replace("\n", " / "), meaningSummary: lines.join("\n"), matchedTags: [],
     };
+  }
+
+  // 這一批的分享網址，只帶中文名
+  function shareAllUrl() {
+    return NG.buildShareAllUrl(picks.map((o) => ({ name: o.s + o.g })));
+  }
+
+  // Copy all 裡一個名字的純文字。會貼給別人看，只用由中文名查出來的內容，不寫大略唸法，也不能放 why（會帶出英文姓名）
+  function nameText(c) {
+    const pinyin = c.pinyin.length === 1 ? c.pinyin[0] : c.pinyin.map((x, i) => PLACES[i] + " " + x).join(" / ");
+    return [
+      c.name + (c.simplified !== c.name ? " (Simplified: " + c.simplified + ")" : ""),
+      "Pinyin: " + pinyin,
+      ...c.chars.map((x) => x.c + ": " + x.en),
+    ].join("\n");
   }
 
   function actionBtn(text, nameId, onClick) {
@@ -1376,6 +1395,8 @@ function createCnCore(data) {
     });
     $("#btn-share-all").textContent = "Share all " + picks.length;
     $("#btn-share-all").hidden = picks.length < 2;
+    $("#btn-copy-all").textContent = "Copy all " + picks.length;
+    $("#btn-copy-all").hidden = picks.length < 2;
     const notices = [];
     if (exhausted) notices.push("You've seen every name for these choices, so names will start to repeat.");
     notices.push(prep.mode === "given"
