@@ -1192,10 +1192,9 @@
     favBtn.dataset.favId = c.id;
     favBtn.textContent = NG.isFavorited("baby", c.id) ? "已收藏" : "收藏";
     favBtn.addEventListener("click", () => {
-      const nowFav = NG.toggleFavorite("baby", c);
+      const nowFav = NG.toggleFavoriteWithToast("baby", c, favBtn);
       favBtn.classList.toggle("favorited", nowFav);
       favBtn.textContent = nowFav ? "已收藏" : "收藏";
-      NG.toast(nowFav ? "已加入收藏" : "已取消收藏");
       refreshFavoritesSection();
     });
     actions.appendChild(favBtn);

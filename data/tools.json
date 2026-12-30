@@ -4,6 +4,12 @@
     "shareUrl": "https://getnamechop.com/",
     "shareText": "取個好名：寶寶、小說角色和英文名字，找一個貼近心意的名字"
   },
+  "siteByLang": {
+    "en": {
+      "shareUrl": "https://getnamechop.com/en/",
+      "shareText": "NameChop: get a Chinese name based on your English name, with the meaning of every character"
+    }
+  },
   "tools": [
     {
       "slug": "baby-name",
@@ -56,6 +62,15 @@
       "url": "/name-translate/",
       "navLabel": "日韓文名字翻譯",
       "footerLabel": "日韓文名字翻譯"
+    },
+    {
+      "slug": "chinese-name-generator",
+      "url": "/en/chinese-name-generator/",
+      "navLabel": "Chinese Name Generator",
+      "footerLabel": "Chinese Name Generator",
+      "favKey": "chinese",
+      "favLabel": "Chinese names",
+      "lang": "en"
     }
   ]
 }

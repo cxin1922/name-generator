@@ -1,0 +1,65 @@
+{# 英文頁的頁首。由 scripts/sync_shared_chrome.py 渲染後寫進每個 /en/ 頁面的 SHARED:HEADER 標記之間。
+   結構與樣式沿用 partials/header.html，不同處：工具名稱直接放在導覽列，不用下拉選單；多了語言切換；最前面是統計同意視窗。
+   語言切換：en 啟用、而且有兩種以上語言時才會輸出（見 scripts/sync_shared_chrome.py 的 langSwitch）。
+   同意視窗與設定：預設隱藏，js/analytics-consent.js（標籤在 partials/en/ga4.html）決定要不要顯示。
+   放在頁面最前面，鍵盤與報讀軟體會先遇到；畫面上由 CSS 固定在底部，不擋住頁面操作。
+   兩個選擇按鈕的 class 要相同，不可讓其中一個比較顯眼。文字依據 docs/drafts/en-site-copy.md 第二節與 6.2。 #}
+<section class="consent-banner" id="consent-banner" aria-labelledby="consent-banner-title" hidden>
+  <div class="container">
+    <h2 id="consent-banner-title">Google Analytics cookies</h2>
+    <p>If you choose Allow, Google Analytics will set cookies and collect information about how you use the English pages. If you choose Don't allow, it won't load. The site works either way, and you can change your choice at any time in Analytics settings at the bottom of the page. <a href="/en/privacy">Privacy Policy</a></p>
+    <div class="consent-choices">
+      <button type="button" class="btn btn-secondary" data-consent-choice="allow">Allow</button>
+      <button type="button" class="btn btn-secondary" data-consent-choice="deny">Don't allow</button>
+    </div>
+  </div>
+</section>
+<dialog class="consent-settings" id="consent-settings" aria-labelledby="consent-settings-title">
+  <h2 id="consent-settings-title" tabindex="-1" autofocus>Analytics settings</h2>
+  <p>This setting applies only to the English pages. The Chinese pages load Google Analytics without asking.</p>
+  <p class="consent-state"><span data-consent-state="none">You haven't made a choice yet. Google Analytics is off.</span><span data-consent-state="allow" hidden>Current choice: Allow</span><span data-consent-state="deny" hidden>Current choice: Don't allow</span></p>
+  <div class="consent-choices">
+    <button type="button" class="btn btn-secondary" data-consent-choice="allow">Allow</button>
+    <button type="button" class="btn btn-secondary" data-consent-choice="deny">Don't allow</button>
+  </div>
+  <p class="consent-status" data-consent-status role="status"></p>
+  <button type="button" class="btn btn-secondary btn-small" id="consent-settings-close">Close</button>
+</dialog>
+<p class="consent-status" data-consent-status role="status"></p>
+<header class="site-header">
+  <div class="container">
+    <a href="/en/" class="site-logo">
+      <span class="seal-mark" lang="zh-Hant" aria-hidden="true">名</span>
+      <span>NameChop</span>
+    </a>
+    <div class="site-header-end">
+      <nav class="site-nav" aria-label="Main">
+        {% for tool in tools %}
+        <a class="nav-desktop-only" href="{{ tool.url }}">{{ tool.navLabel }}</a>
+        {% endfor %}
+        <a class="nav-desktop-only" href="/en/articles/">Articles</a>
+        <a class="nav-desktop-only" href="/en/faq">FAQ</a>
+        <a class="nav-desktop-only" href="/en/about">About</a>
+        <div class="nav-dropdown nav-mobile-menu">
+          <button type="button" class="nav-dropdown-toggle nav-menu-toggle" id="nav-mobile-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="nav-mobile-list">Menu<span class="nav-dropdown-caret" aria-hidden="true"></span></button>
+          <ul class="nav-dropdown-menu" id="nav-mobile-list" role="menu" aria-labelledby="nav-mobile-toggle" hidden>
+            {% for tool in tools %}
+            <li role="none"><a role="menuitem" href="{{ tool.url }}">{{ tool.navLabel }}</a></li>
+            {% endfor %}
+            <li role="none"><a role="menuitem" href="/en/articles/">Articles</a></li>
+            <li role="none"><a role="menuitem" href="/en/faq">FAQ</a></li>
+            <li role="none"><a role="menuitem" href="/en/about">About</a></li>
+          </ul>
+        </div>
+      </nav>
+      {% for links in langSwitch %}
+      <div class="lang-switch" role="group" aria-label="Language">
+        {% for l in links %}
+        <a href="{{ l.url }}" lang="{{ l.htmlLang }}" hreflang="{{ l.htmlLang }}" aria-current="{{ l.current }}">{{ l.label }}</a>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</header>
+<script src="/js/site-nav.js" defer></script>

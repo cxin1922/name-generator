@@ -1,0 +1,36 @@
+{# 英文頁的頁尾，結構與樣式沿用 partials/footer.html，一樣只到版權那一行，結尾的 </div></footer> 留在各頁面。
+   不同處：分享按鈕沒有 LINE；多了 Sources 與 Analytics settings。
+   Analytics settings 預設隱藏，js/analytics-consent.js 執行後才顯示（沒有 JavaScript 時按了沒有作用）。 #}
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-links">
+      <div class="footer-links-row">
+        <span class="footer-links-heading">Name tool</span>
+        {% for tool in tools %}
+        <span class="footer-links-sep"> · </span><a href="{{ tool.url }}">{{ tool.footerLabel }}</a>
+        {% endfor %}
+      </div>
+      <div class="footer-links-row">
+        <span class="footer-links-heading">Site info</span>
+        <a href="/en/articles/">Articles</a>
+        <span class="footer-links-sep"> · </span><a href="/en/faq">FAQ</a>
+        <span class="footer-links-sep"> · </span><a href="/en/methodology">Sources</a>
+        <span class="footer-links-sep"> · </span><a href="/en/about">About</a>
+        <span class="footer-links-sep"> · </span><a href="/en/contact">Contact</a>
+        <span class="footer-links-sep"> · </span><a href="/en/privacy">Privacy Policy</a>
+        <span class="footer-links-sep"> · </span><a href="/en/disclaimer">Disclaimer</a>
+        <span class="footer-links-item" id="consent-settings-item" hidden><span class="footer-links-sep"> · </span><button type="button" class="footer-link-btn" id="consent-settings-open" aria-haspopup="dialog">Analytics settings</button></span>
+      </div>
+    </div>
+    <hr class="footer-divider">
+    <p class="footer-tagline">NameChop helps you find a Chinese name. It's free, with no sign-up.</p>
+    <div class="footer-share">
+      <span class="footer-share-label">Share this site</span>
+      <div class="footer-share-icons">
+        <a class="footer-share-btn footer-share-facebook" href="https://www.facebook.com/sharer/sharer.php?u={{ site.shareUrl|urlencode }}" target="_blank" rel="noopener" aria-label="Share on Facebook" title="Share on Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.6 21v-7.6h2.6l.4-3h-3V8.5c0-.9.3-1.5 1.5-1.5h1.6V4.3c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.9v3h2.6V21h3.1z" fill="currentColor"/></svg></a>
+        <a class="footer-share-btn footer-share-x" href="https://twitter.com/intent/tweet?url={{ site.shareUrl|urlencode }}&amp;text={{ site.shareText|urlencode }}" target="_blank" rel="noopener" aria-label="Share on X" title="Share on X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4.6l11.4 16h-4.6z" fill="currentColor"/><path d="M19.2 4L4.8 20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></a>
+        <a class="footer-share-btn footer-share-threads" href="https://www.threads.net/intent/post?text={{ site.shareText|urlencode }}%20{{ site.shareUrl|urlencode }}" target="_blank" rel="noopener" aria-label="Share on Threads" title="Share on Threads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.2 11.3c-.4-2.2-1.9-3.3-4-3.3-2.3 0-3.8 1.4-3.8 3.4 0 1.8 1.4 3 3.2 3 2.4 0 3.6-1.8 3.6-4.6 0-.4 0-.7-.1-1M16.2 11.3c2.4.8 3.3 2.5 2.8 4.5-.7 2.6-3.3 4.2-6.8 4.2-4.6 0-7.4-3.2-7.4-8s2.8-8 7.4-8c3.5 0 5.9 1.7 6.8 4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></a>
+      </div>
+    </div>
+    <p class="footer-disclaimer">Names on this site are suggestions only.</p>
+    <p class="footer-copyright">&copy; 2026 NameChop. Made and maintained by ChuXin.</p>

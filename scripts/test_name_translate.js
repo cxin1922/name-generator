@@ -437,9 +437,11 @@ if (PART === "privacy") {
   diffs.forEach((w) => ok(code.includes('"' + w + '"'), "規格 4.2 句子", w));
   ["請先填名字（不含姓）。", "只能填中文字，不能有英文、數字、注音或符號。"].forEach((w) => ok(md.includes(w) && code.includes('"' + w + '"'), "錯誤提示", w));
   ok(["GA4", "HEADER", "FOOTER"].every((k) => {
-    const cut = (h) => h.slice(h.indexOf("SHARED:" + k + ":START"), h.indexOf("SHARED:" + k + ":END"));
+    // 語言切換的「中文」連回各頁自己，比對前先換成同一個值
+    const cut = (h) => h.slice(h.indexOf("SHARED:" + k + ":START"), h.indexOf("SHARED:" + k + ":END")).replace(/<a href="[^"]*" lang="zh-Hant" hreflang="zh-Hant"/, '<a href="SELF" lang="zh-Hant" hreflang="zh-Hant"');
     return cut(html).length > 50 && cut(html) === cut(read("common-name", "index.html").replace(/\r\n/g, "\n"));
   }), "共用區塊和菜市場名查詢頁相同");
+  if (html.includes('class="lang-switch"')) ok(html.includes('<a href="/name-translate/" lang="zh-Hant" hreflang="zh-Hant"'), "語言切換的中文連回本頁");
 }
 
 if (PART === "bulk") {

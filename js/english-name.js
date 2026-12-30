@@ -991,10 +991,9 @@
     favBtn.dataset.favId = c.id;
     favBtn.textContent = isFav ? "已收藏" : "收藏";
     favBtn.addEventListener("click", () => {
-      const nowFav = NG.toggleFavorite(TOOL, c);
+      const nowFav = NG.toggleFavoriteWithToast(TOOL, c, favBtn);
       favBtn.classList.toggle("favorited", nowFav);
       favBtn.textContent = nowFav ? "已收藏" : "收藏";
-      NG.toast(nowFav ? "已加入收藏" : "已取消收藏");
       NG.refreshFavorites();
     });
     actions.appendChild(favBtn);

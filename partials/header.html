@@ -7,7 +7,8 @@
    手機版（max-width:700px）改顯示右側「選單」按鈕，展開一層平面清單：tools 全部工具＋文章精選、FAQ、關於，
    不做「選單→取名工具→子項」兩層巢狀。桌面／手機兩組由 CSS 的 .nav-desktop-only／.nav-mobile-menu 切換顯示，
    站務連結兩處都要改。
-   下拉選單的展開／收合、鍵盤操作在 js/site-nav.js（兩個選單共用同一套邏輯），script 標籤放在這份版型裡，跟著頁首同步到每一頁。 #}
+   下拉選單的展開／收合、鍵盤操作在 js/site-nav.js（兩個選單共用同一套邏輯），script 標籤放在這份版型裡，跟著頁首同步到每一頁。
+   語言切換「中文｜English」：連結由 data/site-languages.json 算好，有兩種以上啟用的語言時才會輸出；英文頁首的在 partials/en/header.html。 #}
 <header class="site-header">
   <div class="container">
     <a href="/" class="site-logo">
@@ -38,6 +39,13 @@
         </ul>
       </div>
     </nav>
+    {% for links in langSwitch %}
+    <div class="lang-switch" role="group" aria-label="語言">
+      {% for l in links %}
+      <a href="{{ l.url }}" lang="{{ l.htmlLang }}" hreflang="{{ l.htmlLang }}" aria-current="{{ l.current }}">{{ l.label }}</a>
+      {% endfor %}
+    </div>
+    {% endfor %}
   </div>
 </header>
 <script src="/js/site-nav.js" defer></script>

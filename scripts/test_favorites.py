@@ -17,11 +17,12 @@
     keys    鍵盤操作、焦點、aria 屬性、storage 無法使用
     ten     模擬 10 個工具；廣告版位讓位
     clear   清空全部收藏：出現條件、取消與確認、其他本機資料不受影響、其他分頁同步
+    unsaved 瀏覽器封鎖儲存或額度已滿：收藏、取消、清空沒有真的寫進去時要說沒有成功（抽屜另測英文頁），正常時訊息不變
     early   字庫延遲或載入失敗時，五個工具頁的收藏都能用
     others  菜市場名頁、日韓文名字翻譯頁、文章頁、首頁等沒有這顆按鈕；tools.json 與 FAV_TOOLS 對得上（所有語言的工具都比對）
-    stats   流量統計只在正式網域載入（和收藏無關，借用這裡的瀏覽器）。正式網域用攔截模擬，會從 googletagmanager.com
+    stats   中文頁的流量統計只在正式網域載入（英文頁要先同意，由 scripts/check_en_site.py 測）（和收藏無關，借用這裡的瀏覽器）。正式網域用攔截模擬，會從 googletagmanager.com
             下載真的 gtag.js，需要網路；統計請求一律攔下回 204，不會送出
-others 以外的段落只測中文工具頁；不同語言的收藏互不影響由 scripts/test_site_languages.py 測。
+others 與 unsaved 以外的段落只測中文工具頁；不同語言的收藏互不影響由 scripts/test_site_languages.py 測。
 任何一項不符就印出來並以結束碼 1 結束。
 """
 import base64
@@ -34,7 +35,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
-PARTS = ["layout", "toggle", "switch", "share", "keys", "ten", "clear", "early", "others", "stats"]
+PARTS = ["layout", "toggle", "switch", "share", "keys", "ten", "clear", "unsaved", "early", "others", "stats"]
 OPT = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
 BASE = "http://127.0.0.1:9"  # 只是名義上的網址，內容由 serve() 從檔案供應；本機網址才能用剪貼簿
 
@@ -262,15 +263,15 @@ def part_layout(site):
                 page.context.close()
 
 
-def candidate_page(site, key, width=375, store=None):
+def candidate_page(site, key, width=375, store=None, route=None):
     """打開工具頁並產生候選卡。寶寶、小說用分享連結（表單步驟多），其他三個實際按產生。"""
     if key in ("baby", "novel"):
         c = {"id": key + "-new", "tool": key, "fullName": "沈知雅", "name": "知雅", "pinyin": "Shěn Zhīyǎ", "meaningSummary": "知：明白\n雅：高雅", "matchedTags": []}
         raw = base64.b64encode(json.dumps(c, ensure_ascii=False).encode()).decode()
-        page = site.open(URL[key] + "?shared=" + raw.replace("+", "%2B").replace("/", "%2F").replace("=", "%3D"), width, store)
+        page = site.open(URL[key] + "?shared=" + raw.replace("+", "%2B").replace("/", "%2F").replace("=", "%3D"), width, store, route=route)
         grid = "#shared-section"
     else:
-        page = site.open(URL[key], width, store)
+        page = site.open(URL[key], width, store, route=route)
         page.click("#btn-generate")
         grid = "#candidate-grid"
     page.wait_for_selector(grid + " .candidate-card [data-fav-id]")
@@ -554,6 +555,129 @@ def part_clear(site):
             page.context.close()
 
 
+# 瀏覽器封鎖儲存：連讀取都會丟例外。額度已滿：讀得到，寫不進去
+BLOCKED = "Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } });"
+NO_WRITE = "Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError'); }; 0;"
+# 真的把這個網站的額度塞滿，連一小筆都放不下
+FILL = """() => { let s = 'x'.repeat(1 << 20), i = 0; while (s) { try { localStorage.setItem('fill' + i++, s); } catch (e) { s = s.slice(0, s.length >> 1); } }
+  let left = true; try { localStorage.setItem('z'.repeat(20), ''); left = false; } catch (e) {} return left; }"""
+UNSAVED = {
+    "zh": {"save": "沒有收藏成功\n瀏覽器沒有讓本站儲存資料", "remove": "沒有取消成功\n瀏覽器沒有讓本站更改資料", "clear": "沒有清空成功\n瀏覽器沒有讓本站更改資料"},
+    "en": {"save": "Couldn't save this name.\nYour browser didn't allow this site to store it.",
+           "remove": "Couldn't remove this name from your saved names.\nYour browser didn't allow the change.",
+           "clear": "Couldn't clear your saved names.\nYour browser didn't allow the change."},
+}
+
+
+def part_unsaved(site):
+    said = lambda page: page.locator("#ng-toast").text_content() if page.locator("#ng-toast").count() else ""
+    stored = lambda page: page.evaluate("JSON.stringify(Object.keys(localStorage).filter((k) => k.startsWith('ng_favorites_')).sort().map((k) => [k, localStorage[k]]))")
+
+    def toast_fits(page, where):
+        r = rect(page, "#ng-toast")
+        cw = page.evaluate("document.documentElement.clientWidth")
+        ok(r["l"] >= 0 and r["r"] <= cw and r["b"] <= SIZES[360] and no_hscroll(page), where + " 提示沒有超出畫面", r)
+
+    for key in KEYS:
+        msg, store, n = UNSAVED["zh"], {key: favs(key)}, len(favs(key))
+        state = lambda: [btn.inner_text(), "favorited" in btn.get_attribute("class"), total(page)]
+
+        # 一開始就封鎖
+        where = key + " 封鎖儲存"
+        page, grid = candidate_page(site, key, 360, store, route=lambda ctx: ctx.add_init_script(BLOCKED))
+        btn = page.locator(grid + " [data-fav-id]").first
+        for i in (1, 2):
+            btn.click()
+            ok(said(page) == msg["save"], f"{where} 第 {i} 次按收藏的訊息", said(page))
+            ok(state() == ["收藏", False, "0"], f"{where} 第 {i} 次按收藏後的按鈕與總數", state())
+        toast_fits(page, where)
+        shot(page, f"unsaved-{key}-360.png")
+        page.wait_for_timeout(2300)
+        ok("show" in page.locator("#ng-toast").get_attribute("class"), where + " 兩行訊息超過 2 秒還在")
+        page.context.close()
+
+        # 額度真的塞滿：收藏失敗；騰出空間後照常
+        where = key + " 額度已滿"
+        page, grid = candidate_page(site, key, 360, store)
+        btn = page.locator(grid + " [data-fav-id]").first
+        ok(page.evaluate(FILL), where + " 確實塞滿")
+        before = stored(page)
+        btn.click()
+        ok(said(page) == msg["save"], where + " 收藏的訊息", said(page))
+        ok(state() == ["收藏", False, str(n)] and stored(page) == before, where + " 收藏後的按鈕、總數、資料", state())
+        page.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('fill')).forEach((k) => localStorage.removeItem(k))")
+        btn.click()
+        ok(said(page) == "已加入收藏" and state() == ["已收藏", True, str(n + 1)], key + " 正常收藏", [said(page), state()])
+        btn.click()
+        ok(said(page) == "已取消收藏" and state() == ["收藏", False, str(n)], key + " 正常取消", [said(page), state()])
+        btn.click()
+        # 已經收藏，之後寫不進去：取消失敗
+        page.evaluate(NO_WRITE)
+        before = stored(page)
+        btn.click()
+        ok(said(page) == msg["remove"], where + " 取消的訊息", said(page))
+        ok(state() == ["已收藏", True, str(n + 1)] and stored(page) == before, where + " 取消後的按鈕、總數、資料", state())
+        page.context.close()
+
+        # 已經收藏，之後才封鎖：連讀都讀不到，總數只能顯示 0，訊息仍要說沒有取消成功
+        page, grid = candidate_page(site, key, 360, store)
+        btn = page.locator(grid + " [data-fav-id]").first
+        btn.click()
+        page.evaluate(BLOCKED)
+        btn.click()
+        ok(said(page) == msg["remove"] and total(page) == "0", key + " 中途封鎖，取消的訊息", [said(page), total(page)])
+        page.context.close()
+
+    # 抽屜：取消一筆、清空一個工具、清空全部（英文目前只有一個工具，沒有清空全部）
+    en = next(t for t in ALL_TOOLS if t.get("lang") == "en")
+    done = {"zh": ["已取消收藏", "已清空「筆名」的收藏", "已清空全部收藏"],
+            "en": ["Name removed from saved names", f"Saved {en['favLabel']} cleared"]}
+    for lang, url, key, store in [("zh", URL["pen"], "pen", {"pen": favs("pen"), "baby": favs("baby")}), ("en", en["url"], en["favKey"], {en["favKey"]: favs(en["favKey"], 3)})]:
+        msg, n, mine = UNSAVED[lang], sum(len(v) for v in store.values()), len(store[key])
+        buttons = [("取消", "#favorites-grid [data-fav-id] >> nth=1", "remove"), ("清空一個工具", "#fav-drawer-clear", "clear")]
+        if lang == "zh":
+            buttons.append(("清空全部", "#fav-clear-all", "clear"))
+        for i, (what, sel, kind) in enumerate(buttons):
+            for how, script in (("額度已滿", NO_WRITE), ("中途封鎖", BLOCKED), ("正常", "")):
+                where = f"{lang} 抽屜{what} {how}"
+                page = site.open(url, 360, store)
+                page.on("dialog", lambda d: d.accept())
+                open_drawer(page)
+                before = stored(page)
+                if script:
+                    page.evaluate(script)
+                page.click(sel)
+                want = msg[kind] if script else done[lang][i]
+                ok(said(page) == want, where + " 訊息", said(page))
+                if how == "額度已滿":
+                    ok(total(page) == str(n) and len(names(page)) == mine and page.locator("#favorites-grid .favorited").count() == mine and stored(page) == before,
+                       where + " 總數、卡片、資料都沒變", [total(page), names(page)])
+                    ok(page.locator("#fav-drawer-clear").is_visible() and page.locator("#fav-clear-all").is_visible() == (lang == "zh"), where + " 清空鈕還在")
+                    ok(page.evaluate("document.querySelector('#fav-drawer').contains(document.activeElement)"), where + " 焦點留在抽屜裡")
+                    toast_fits(page, where)
+                    shot(page, f"unsaved-drawer-{lang}-{i}-360.png")
+                elif how == "正常":
+                    left = {"取消": n - 1, "清空一個工具": n - mine, "清空全部": 0}[what]
+                    ok(total(page) == str(left), where + " 總數", total(page))
+                page.context.close()
+
+        # 看著另一個工具時清空全部失敗，留在原本看的工具
+        if lang == "zh":
+            page = site.open(url, 360, store)
+            page.on("dialog", lambda d: d.accept())
+            open_drawer(page)
+            page.click('[data-fav-switch="baby"]')
+            page.evaluate("Storage.prototype.setItem = ((set) => function (k, v) { if (k === 'ng_favorites_baby') throw new DOMException('full', 'QuotaExceededError'); set.call(this, k, v); })(Storage.prototype.setItem); 0;")
+            page.click("#fav-clear-all")
+            ok(said(page) == msg["clear"] and total(page) == str(len(store["baby"])) and len(names(page)) == len(store["baby"]), "清空全部只成功一部分", [said(page), total(page), names(page)])
+            page.context.close()
+
+    # 英文工具自己的結果卡訊息寫在 js/chinese-name.js，和抽屜的要一樣
+    js = (ROOT / "js/chinese-name.js").read_text(encoding="utf-8")
+    for kind in ("save", "remove"):
+        ok(all(json.dumps(x) in js for x in UNSAVED["en"][kind].split("\n")), f"英文工具的{kind}訊息和這裡一致")
+
+
 def part_early(site):
     """字庫（/data/ 底下的檔案）先扣住不給，收藏要照常能用；再放行或讓它失敗。"""
     for key in KEYS:
@@ -642,7 +766,7 @@ def part_others(site):
 
 def part_stats(site):
     """每個工具頁和幾個一般頁面：本機與其他網域完全不請求 Google；正式網域載入 gtag.js 並送出 page_view。"""
-    pages = [t["url"] for t in json.loads((ROOT / "data/tools.json").read_text(encoding="utf-8"))["tools"]] + ["/", "/about", "/privacy", "/articles/"]
+    pages = [t["url"] for t in json.loads((ROOT / "data/tools.json").read_text(encoding="utf-8"))["tools"] if t.get("lang", "zh") == "zh"] + ["/", "/about", "/privacy", "/articles/"]
     prod = "https://getnamechop.com"
     # 其他網域的解析全部關掉：就算漏攔，也連不到正式網站或統計主機
     browser = site.browser.browser_type.launch(args=["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE www.googletagmanager.com"])

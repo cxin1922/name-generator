@@ -3184,3 +3184,271 @@ main h1[tabindex="-1"]:focus {
 .tool-guide .nt-switch .option-btn {
   cursor: default;
 }
+
+/* ---------- 英文頁（/en/）：語言切換、統計同意視窗、頁尾按鈕 ----------
+   語言切換 .lang-switch 中英文頁共用（partials/header.html 與 partials/en/header.html），其他 class 目前只有英文頁使用。
+   同意視窗的行為在 js/analytics-consent.js。 */
+
+.site-header-end {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+/* 中文頁首沒有 .site-header-end，導覽列與語言切換直接放在 .container 裡，一起靠右 */
+.site-header .container > .lang-switch {
+  margin-left: 20px;
+}
+
+.site-header .container:has(> .lang-switch) > .site-nav {
+  margin-left: auto;
+}
+
+.lang-switch {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.lang-switch a {
+  color: var(--color-ink-soft);
+}
+
+.lang-switch a + a::before {
+  content: "｜";
+  display: inline-block; /* 分隔符號不跟著連結畫底線 */
+  color: var(--color-ink-soft);
+  font-weight: 400;
+}
+
+.lang-switch a[aria-current="page"] {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+/* 英文首頁只有一個工具，卡片不分三欄 */
+.tool-cards-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tool-cards-single .btn {
+  align-self: flex-start;
+}
+
+/* 頁尾的 Analytics settings 是按鈕，外觀和旁邊的連結相同。外層只用來整組隱藏，不影響換行 */
+.footer-links-item {
+  display: contents;
+}
+
+.footer-link-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-ink-soft);
+  font: inherit;
+  cursor: pointer;
+}
+
+.footer-link-btn:hover {
+  text-decoration: underline;
+}
+
+/* 第一次詢問：固定在畫面底部，不擋住頁面操作。層級低於收藏按鈕（93）與抽屜。
+   --consent-h 由 js/analytics-consent.js 設定，頁面底部留出同樣高度，鍵盤焦點也不會停在視窗後面。 */
+.consent-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 90;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 16px 0 calc(16px + env(safe-area-inset-bottom, 0px));
+  background-color: var(--color-card-bg);
+  border-top: 1px solid var(--color-border);
+  box-shadow: 0 -2px 12px rgba(36, 33, 25, 0.12);
+}
+
+.consent-banner h2,
+.consent-settings h2 {
+  margin-bottom: 6px;
+  font-size: 17px;
+}
+
+.consent-banner p,
+.consent-settings p {
+  margin-bottom: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-ink-soft);
+}
+
+.consent-banner a {
+  text-decoration: underline;
+}
+
+/* 兩個選擇一樣寬、一樣的樣式 */
+.consent-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 360px;
+}
+
+.consent-banner .btn:focus-visible,
+.consent-banner a:focus-visible,
+.consent-settings .btn:focus-visible,
+.footer-link-btn:focus-visible {
+  outline: 2px solid var(--color-seal);
+  outline-offset: 2px;
+}
+
+html.consent-open {
+  padding-bottom: var(--consent-h, 0px);
+  scroll-padding-bottom: var(--consent-h, 0px);
+}
+
+html.consent-open .back-to-top,
+html.consent-open .toast {
+  margin-bottom: var(--consent-h, 0px);
+}
+
+@media (max-width: 1099px) {
+  html.consent-open .fav-open-wrap {
+    margin-bottom: var(--consent-h, 0px);
+  }
+}
+
+.consent-settings {
+  width: min(480px, calc(100vw - 40px));
+  padding: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-base);
+  background-color: var(--color-card-bg);
+  color: var(--color-ink);
+}
+
+.consent-settings::backdrop {
+  background-color: rgba(36, 33, 25, 0.35);
+}
+
+/* 打開時焦點放在標題，讓報讀軟體先唸標題，也不預先停在任何一個選擇上 */
+.consent-settings h2:focus {
+  outline: none;
+}
+
+.consent-settings .consent-state {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.consent-settings .btn-small {
+  margin-top: 16px;
+}
+
+/* 平常只給報讀軟體，存不住選擇時（is-visible）才顯示 */
+.consent-status:not(.is-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.consent-status.is-visible {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 100;
+  width: max-content;
+  max-width: min(90vw, 420px);
+  margin: 0;
+  padding: 10px 16px;
+  transform: translateX(-50%);
+  border-left: 4px solid var(--color-seal);
+  border-radius: var(--radius-base);
+  background-color: var(--color-ink);
+  color: var(--color-bg);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.consent-settings .consent-status.is-visible {
+  position: static;
+  width: auto;
+  max-width: none;
+  margin: 12px 0 0;
+  transform: none;
+  color: var(--color-bg);
+}
+
+@media (max-width: 700px) {
+  .site-header-end {
+    gap: 12px;
+  }
+
+  .site-header .container > .lang-switch {
+    margin-left: 12px;
+  }
+
+  .consent-choices {
+    max-width: none;
+  }
+}
+
+/* 窄手機放不下商標、選單、語言切換三樣，語言切換改放第二行靠右 */
+@media (max-width: 480px) {
+  .site-header .container:has(.lang-switch) {
+    display: grid;
+    grid-template-columns: auto max-content; /* 更窄時只有商標文字換行，選單留在第一行 */
+  }
+
+  .site-header-end:has(.lang-switch) {
+    display: contents;
+  }
+
+  .site-header .container .lang-switch {
+    grid-column: 1 / -1;
+    margin: 6px 0 0;
+    text-align: right;
+  }
+}
+
+/* 英文首頁：範例卡與說明並排，窄畫面上下排。卡片外觀沿用 .candidate-card */
+.home-example {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  gap: 12px 32px;
+  align-items: center;
+}
+
+.home-example figure {
+  margin: 0;
+}
+
+.article-body .home-source {
+  font-size: 13px;
+}
+
+@media (max-width: 700px) {
+  .home-example {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 英文 FAQ：題目較長會換行，第二行起對齊第一行的文字（也和下方答案的左緣 38px 相同）。
+   箭頭固定寬度，展開與收合時文字不會左右移動。中文 FAQ 不套用 */
+html[lang="en"] .faq-item summary {
+  padding-left: 38px;
+  text-indent: -22px;
+}
+
+html[lang="en"] .faq-item summary::before {
+  width: 14px;
+  text-indent: 0;
+}
+
+html[lang="en"] .about-cta-actions .btn:only-child {
+  grid-column: 1 / -1;
+}

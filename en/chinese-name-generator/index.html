@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- SHARED:GA4:START -->
+<script src="/js/analytics-consent.js" defer></script>
+<!-- SHARED:GA4:END -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>English Name to Chinese Name Generator with Meanings | NameChop</title>
+<meta name="description" content="Enter your English name and get three Chinese names. See the pinyin, what every character means, and both traditional and simplified characters. Free.">
+<link rel="canonical" href="https://getnamechop.com/en/chinese-name-generator/">
+<!-- SHARED:HREFLANG:START -->
+<!-- SHARED:HREFLANG:END -->
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="NameChop">
+<meta property="og:url" content="https://getnamechop.com/en/chinese-name-generator/">
+<meta property="og:title" content="English Name to Chinese Name Generator with Meanings | NameChop">
+<meta property="og:description" content="Enter your English name and get three Chinese names. See the pinyin, what every character means, and both traditional and simplified characters. Free.">
+<meta property="og:image" content="https://getnamechop.com/assets/og-image-en.png">
+<meta property="og:image:alt" content="NameChop: Find a Chinese name that sounds natural">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="English Name to Chinese Name Generator with Meanings | NameChop">
+<meta name="twitter:description" content="Enter your English name and get three Chinese names. See the pinyin, what every character means, and both traditional and simplified characters. Free.">
+<meta name="twitter:image" content="https://getnamechop.com/assets/og-image-en.png">
+
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/chinese-name.css">
+</head>
+<body>
+
+<!-- SHARED:HEADER:START -->
+<section class="consent-banner" id="consent-banner" aria-labelledby="consent-banner-title" hidden>
+  <div class="container">
+    <h2 id="consent-banner-title">Google Analytics cookies</h2>
+    <p>If you choose Allow, Google Analytics will set cookies and collect information about how you use the English pages. If you choose Don't allow, it won't load. The site works either way, and you can change your choice at any time in Analytics settings at the bottom of the page. <a href="/en/privacy">Privacy Policy</a></p>
+    <div class="consent-choices">
+      <button type="button" class="btn btn-secondary" data-consent-choice="allow">Allow</button>
+      <button type="button" class="btn btn-secondary" data-consent-choice="deny">Don't allow</button>
+    </div>
+  </div>
+</section>
+<dialog class="consent-settings" id="consent-settings" aria-labelledby="consent-settings-title">
+  <h2 id="consent-settings-title" tabindex="-1" autofocus>Analytics settings</h2>
+  <p>This setting applies only to the English pages. The Chinese pages load Google Analytics without asking.</p>
+  <p class="consent-state"><span data-consent-state="none">You haven't made a choice yet. Google Analytics is off.</span><span data-consent-state="allow" hidden>Current choice: Allow</span><span data-consent-state="deny" hidden>Current choice: Don't allow</span></p>
+  <div class="consent-choices">
+    <button type="button" class="btn btn-secondary" data-consent-choice="allow">Allow</button>
+    <button type="button" class="btn btn-secondary" data-consent-choice="deny">Don't allow</button>
+  </div>
+  <p class="consent-status" data-consent-status role="status"></p>
+  <button type="button" class="btn btn-secondary btn-small" id="consent-settings-close">Close</button>
+</dialog>
+<p class="consent-status" data-consent-status role="status"></p>
+<header class="site-header">
+  <div class="container">
+    <a href="/en/" class="site-logo">
+      <span class="seal-mark" lang="zh-Hant" aria-hidden="true">名</span>
+      <span>NameChop</span>
+    </a>
+    <div class="site-header-end">
+      <nav class="site-nav" aria-label="Main">
+        <a class="nav-desktop-only" href="/en/chinese-name-generator/">Chinese Name Generator</a>
+        <a class="nav-desktop-only" href="/en/articles/">Articles</a>
+        <a class="nav-desktop-only" href="/en/faq">FAQ</a>
+        <a class="nav-desktop-only" href="/en/about">About</a>
+        <div class="nav-dropdown nav-mobile-menu">
+          <button type="button" class="nav-dropdown-toggle nav-menu-toggle" id="nav-mobile-toggle" aria-haspopup="true" aria-expanded="false" aria-controls="nav-mobile-list">Menu<span class="nav-dropdown-caret" aria-hidden="true"></span></button>
+          <ul class="nav-dropdown-menu" id="nav-mobile-list" role="menu" aria-labelledby="nav-mobile-toggle" hidden>
+            <li role="none"><a role="menuitem" href="/en/chinese-name-generator/">Chinese Name Generator</a></li>
+            <li role="none"><a role="menuitem" href="/en/articles/">Articles</a></li>
+            <li role="none"><a role="menuitem" href="/en/faq">FAQ</a></li>
+            <li role="none"><a role="menuitem" href="/en/about">About</a></li>
+          </ul>
+        </div>
+      </nav>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <a href="/" lang="zh-Hant" hreflang="zh-Hant" aria-current="false">中文</a>
+        <a href="/en/chinese-name-generator/" lang="en" hreflang="en" aria-current="page">English</a>
+      </div>
+    </div>
+  </div>
+</header>
+<script src="/js/site-nav.js" defer></script>
+<!-- SHARED:HEADER:END -->
+
+<main class="container form-page cng-page">
+  <nav class="breadcrumb">
+    <a href="/en/">Home</a> &gt; Chinese Name Generator
+  </nav>
+
+  <h1>English Name to Chinese Name Generator</h1>
+  <p class="form-intro">Enter your English name to get a Chinese name that sounds like a real one. Each result shows how to say it and what every character means.</p>
+
+  <!-- 分享連結打開時才顯示，內容由 js/chinese-name.js 查回 -->
+  <section id="shared-section" class="shared-section" hidden>
+    <h2>A Chinese name shared with you</h2>
+    <div class="candidate-grid" id="shared-grid"></div>
+    <button type="button" id="btn-start-own" class="btn btn-seal shared-start-btn" hidden>Get your own Chinese name</button>
+  </section>
+
+  <div class="step-bar">
+    <div class="form-toolbar">
+      <button type="button" id="btn-reset-form" class="link-btn reset-form-btn">Clear all</button>
+    </div>
+  </div>
+
+  <div class="form-card">
+    <!-- 姓名欄位不設 name 屬性：就算程式沒載入，送出表單時網址也不會帶出姓名（規格第七節） -->
+    <form id="chinese-name-form" novalidate autocomplete="off">
+      <noscript><p class="letter-notice">This tool needs JavaScript. Please turn it on and reload the page.</p></noscript>
+
+      <div class="field-group">
+        <div class="cng-name-row">
+          <div>
+            <label class="field-label" for="first-name">First name</label>
+            <input type="text" id="first-name" autocomplete="off" autocapitalize="words" spellcheck="false" aria-required="true" aria-describedby="first-name-error name-privacy">
+            <p class="cng-error" id="first-name-error" role="alert" hidden></p>
+          </div>
+          <div>
+            <label class="field-label" for="last-name">Last name (optional)</label>
+            <input type="text" id="last-name" autocomplete="off" autocapitalize="words" spellcheck="false" aria-describedby="last-name-error last-name-hint">
+            <p class="cng-error" id="last-name-error" role="alert" hidden></p>
+            <p class="field-hint" id="last-name-hint">Leave this blank to get a given name only.</p>
+            <label class="cng-check" id="common-surname-field"><input type="checkbox" id="common-surname" autocomplete="off"> Add a common Chinese family name</label>
+          </div>
+        </div>
+        <p class="field-hint" id="name-privacy">Your name stays in your browser and is never uploaded.</p>
+      </div>
+
+      <div class="field-group">
+        <span class="field-label" id="gender-label">Gender</span>
+        <div class="option-row" id="gender-row" role="group" aria-labelledby="gender-label">
+          <button type="button" class="option-btn active" data-value="A" aria-pressed="true">Any</button>
+          <button type="button" class="option-btn" data-value="F" aria-pressed="false">Female</button>
+          <button type="button" class="option-btn" data-value="M" aria-pressed="false">Male</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <span class="field-label" id="meaning-label">Meaning (choose up to 2)</span>
+        <div class="option-row" id="meaning-row" role="group" aria-labelledby="meaning-label">
+          <button type="button" class="option-btn" data-value="Moon &amp; stars" aria-pressed="false">Moon &amp; stars</button>
+          <button type="button" class="option-btn" data-value="Sun &amp; light" aria-pressed="false">Sun &amp; light</button>
+          <button type="button" class="option-btn" data-value="Sky &amp; clouds" aria-pressed="false">Sky &amp; clouds</button>
+          <button type="button" class="option-btn" data-value="Water &amp; ocean" aria-pressed="false">Water &amp; ocean</button>
+          <button type="button" class="option-btn" data-value="Rain &amp; snow" aria-pressed="false">Rain &amp; snow</button>
+          <button type="button" class="option-btn" data-value="Mountains &amp; forest" aria-pressed="false">Mountains &amp; forest</button>
+          <button type="button" class="option-btn" data-value="Flowers" aria-pressed="false">Flowers</button>
+          <button type="button" class="option-btn" data-value="Jade" aria-pressed="false">Jade</button>
+          <button type="button" class="option-btn" data-value="Strong &amp; brave" aria-pressed="false">Strong &amp; brave</button>
+          <button type="button" class="option-btn" data-value="Wise &amp; smart" aria-pressed="false">Wise &amp; smart</button>
+          <button type="button" class="option-btn" data-value="Kind &amp; gentle" aria-pressed="false">Kind &amp; gentle</button>
+          <button type="button" class="option-btn" data-value="Beautiful &amp; elegant" aria-pressed="false">Beautiful &amp; elegant</button>
+          <button type="button" class="option-btn" data-value="Happy" aria-pressed="false">Happy</button>
+          <button type="button" class="option-btn" data-value="Peaceful" aria-pressed="false">Peaceful</button>
+          <button type="button" class="option-btn" data-value="Luck &amp; hope" aria-pressed="false">Luck &amp; hope</button>
+        </div>
+        <p class="field-hint" id="meaning-limit" role="status" hidden>You can choose up to 2.</p>
+      </div>
+
+      <p class="letter-notice" id="data-error" role="alert" hidden>The name data didn't load. Check your connection and try again.</p>
+      <div class="form-nav">
+        <span class="spacer"></span>
+        <button type="submit" id="btn-generate" class="btn btn-seal">Get my Chinese name</button>
+      </div>
+    </form>
+  </div>
+
+  <section id="result-section" class="result-page" hidden>
+    <div class="result-toolbar">
+      <h2 style="margin:0;" id="result-title" tabindex="-1">Your Chinese names</h2>
+      <button type="button" id="btn-reset-form-result" class="link-btn reset-form-btn">Clear all</button>
+    </div>
+    <div class="sound-summary" id="result-notice" role="status"></div>
+    <div class="candidate-grid" id="candidate-grid"></div>
+    <p class="field-hint cng-check-first">Planning to use this name officially or get it tattooed? Ask a native speaker to check it first.</p>
+    <div class="result-actions-bottom">
+      <button type="button" id="btn-more" class="btn btn-seal btn-small">Show 3 more</button>
+      <button type="button" id="btn-edit-form" class="btn btn-secondary btn-small">Edit choices</button>
+      <button type="button" id="btn-share-all" class="btn btn-secondary btn-small">Share all 3</button>
+    </div>
+  </section>
+
+  <!-- 說明區：在表單與結果之外，三種畫面都看得到。內容寫死，定稿與出處在 docs/specs/chinese-name-design.md 4.4。
+       Kevin Smith 的例子是工具的實際結果，名字資料或字義改了要跟著改（scripts/test_chinese_name_browser.py 會比對）。 -->
+  <section class="article-body article-rich tool-guide cng-guide">
+    <h2>How do I write my name in Chinese?</h2>
+    <p>There's more than one way to write it, so three different answers don't mean something went wrong. Here's why they differ, how to choose one, and which version to copy.</p>
+
+    <h3>Sound translation or Chinese name?</h3>
+    <p>A sound translation spells out how your name sounds, using characters picked mainly for their sound. Even that can vary: Emma Nevada's first name is written differently in Taiwan and mainland China. Here are two examples:</p>
+    <table>
+      <thead>
+        <tr><th scope="col">Person</th><th scope="col">First name in Chinese</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Nicole Kidman</td><td><span class="cng-guide-name no-break" lang="zh-Hant">妮可</span> <span class="no-break" lang="zh-Latn-pinyin">Nīkě</span><br>in Taiwan</td></tr>
+        <tr><td>Emma Nevada</td><td><span class="cng-guide-name no-break" lang="zh-Hant">艾瑪</span> <span class="no-break" lang="zh-Latn-pinyin">Àimǎ</span><br>in Taiwan<br><span class="cng-guide-name no-break" lang="zh-Hans">埃玛</span> <span class="no-break" lang="zh-Latn-pinyin">Āimǎ</span><br>in mainland China</td></tr>
+      </tbody>
+    </table>
+    <p class="home-source">These are the spellings listed for these two people. Someone else with the same first name may write it differently. Source: National Academy for Educational Research, Taiwan (in Chinese). Nicole Kidman: <a href="https://terms.naer.edu.tw/search/?match_type=phrase&amp;query_field=title&amp;query_op=&amp;query_term=Nicole%20Kidman&amp;page_size=100" target="_blank" rel="noopener" aria-label="See entry for Nicole Kidman, in Chinese">see entry</a>. Emma Nevada: <a href="https://terms.naer.edu.tw/detail/57c6b3f2962c79f0f02dae731ff2e2bc/?seq=2" target="_blank" rel="noopener" aria-label="See entry for Emma Nevada, in Chinese">see entry</a>.</p>
+    <p>This tool does something different. It looks for a name that a Chinese person could have. That usually means keeping only part of the sound of your name, and using characters whose meanings suit a name. So the results won't match your name sound for sound.</p>
+
+    <h3>Which one should I pick?</h3>
+    <p>Pick by sound, by meaning, or both. For example, here are three names the tool gives for Kevin Smith, with Male and Luck &amp; hope selected:</p>
+    <div class="candidate-grid">
+      <div class="candidate-card cng-card">
+        <div class="candidate-name" lang="zh-Hant"><span class="cng-surname">宋</span>嘉瑋</div>
+        <dl class="cng-facts">
+          <dt>Pinyin</dt>
+          <dd><span class="no-break" lang="zh-Latn-pinyin">Sòng Jiāwěi</span></dd>
+          <dt>Link to Kevin</dt>
+          <dd><span class="no-break" lang="zh-Hant">瑋</span> has a W sound, used here for the v in Kevin</dd>
+          <dt>What the given name means</dt>
+          <dd><span class="no-break" lang="zh-Hant">嘉</span>: fine, beautiful; auspicious</dd>
+          <dd><span class="no-break" lang="zh-Hant">瑋</span>: a kind of jade; rare</dd>
+        </dl>
+      </div>
+      <div class="candidate-card cng-card">
+        <div class="candidate-name" lang="zh-Hant"><span class="cng-surname">宋</span>瑞凱</div>
+        <dl class="cng-facts">
+          <dt>Pinyin</dt>
+          <dd><span class="no-break" lang="zh-Latn-pinyin">Sòng Ruìkǎi</span></dd>
+          <dt>Link to Kevin</dt>
+          <dd><span class="no-break" lang="zh-Hant">凱</span> echoes the K in Kevin</dd>
+          <dt>What the given name means</dt>
+          <dd><span class="no-break" lang="zh-Hant">瑞</span>: good omen, lucky sign</dd>
+          <dd><span class="no-break" lang="zh-Hant">凱</span>: triumphant, victorious</dd>
+        </dl>
+      </div>
+      <div class="candidate-card cng-card">
+        <div class="candidate-name" lang="zh-Hant"><span class="cng-surname">宋</span>祐維</div>
+        <dl class="cng-facts">
+          <dt>Pinyin</dt>
+          <dd><span class="no-break" lang="zh-Latn-pinyin">Sòng Yòuwéi</span></dd>
+          <dt>Link to Kevin</dt>
+          <dd><span class="no-break" lang="zh-Hant">維</span> has a W sound, used here for the v in Kevin</dd>
+          <dt>What the given name means</dt>
+          <dd><span class="no-break" lang="zh-Hant">祐</span>: divine blessing</dd>
+          <dd><span class="no-break" lang="zh-Hant">維</span>: to hold together, to maintain</dd>
+        </dl>
+      </div>
+    </div>
+    <p>All three start with the same family name, <span class="no-break" lang="zh-Hant">宋</span> (<span class="no-break" lang="zh-Latn-pinyin">Sòng</span>), which echoes the S in Smith. The difference is in the given name.</p>
+    <ul>
+      <li><strong>Listen to the sound.</strong> Say each name out loud. <span class="no-break" lang="zh-Hant">瑞凱</span> (<span class="no-break" lang="zh-Latn-pinyin">Ruìkǎi</span>) has the K sound from the start of Kevin. In the other two, the last character starts with a W sound, which stands in for the v.</li>
+      <li><strong>Look at the meaning.</strong> Each name has one character for luck and hope: <span class="no-break" lang="zh-Hant">嘉</span>, <span class="no-break" lang="zh-Hant">瑞</span>, or <span class="no-break" lang="zh-Hant">祐</span>. The other character adds something else: jade, victory, or holding things together.</li>
+    </ul>
+    <p>Choose the one you'd be happy to hear and happy to explain. If you don't like any of them, tap <strong>Show 3 more</strong> under your results. To try a different meaning, tap <strong>Edit choices</strong>.</p>
+
+    <h3>Traditional or simplified?</h3>
+    <p>These are two ways of writing the same name. Some characters have a simpler form in simplified Chinese, and others look the same in both. Copy the one used where your readers are:</p>
+    <table class="cng-guide-forms">
+      <thead>
+        <tr><th scope="col">Traditional</th><th scope="col">Simplified</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Mostly used in Taiwan, Hong Kong, and Macau</td><td>Mostly used in mainland China and Singapore</td></tr>
+        <tr><td><span class="cng-guide-name no-break" lang="zh-Hant"><span class="cng-surname">宋</span>嘉瑋</span></td><td><span class="cng-guide-name no-break" lang="zh-Hans"><span class="cng-surname">宋</span>嘉玮</span></td></tr>
+        <tr><td><span class="cng-guide-name no-break" lang="zh-Hant"><span class="cng-surname">宋</span>希文</span></td><td><span class="cng-guide-name no-break" lang="zh-Hans"><span class="cng-surname">宋</span>希文</span></td></tr>
+      </tbody>
+    </table>
+    <p>In the first name, only the last character changes. The second name, another result for Kevin Smith, is the same in both, so there's nothing to choose.</p>
+  </section>
+</main>
+
+<!-- SHARED:FAVTABS:START -->
+<div class="fav-drawer-overlay" id="fav-drawer-overlay" hidden></div>
+<aside class="fav-drawer" id="fav-drawer" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="fav-drawer-title">
+  <div class="fav-drawer-header">
+    <div class="fav-drawer-top">
+      <h2 id="fav-drawer-title">Saved names</h2>
+      <div class="fav-drawer-actions">
+        <button type="button" class="fav-drawer-clear" id="fav-drawer-clear" hidden>Clear saved Chinese names</button>
+        <button type="button" class="fav-drawer-close" id="fav-drawer-close" aria-label="Close saved names">×</button>
+      </div>
+    </div>
+    <div class="fav-switch" id="fav-switch" role="group" aria-label="Choose which saved names to view" hidden>
+      <button type="button" class="fav-switch-btn" data-fav-switch="chinese" aria-pressed="true">Chinese names <span data-fav-count="chinese">0</span></button>
+    </div>
+  </div>
+  <div class="fav-drawer-body">
+    <p class="fav-drawer-cross-note" id="fav-drawer-cross-note" hidden></p>
+    <p class="favorites-empty-hint" id="favorites-empty-hint">No saved names yet. Tap Save on a name to keep it here. Saved names stay in this browser only.</p>
+    <div class="candidate-grid" id="favorites-grid"></div>
+    <button type="button" class="fav-clear-all" id="fav-clear-all" hidden>Clear all saved names (0)</button>
+  </div>
+</aside>
+<div class="fav-open-wrap" id="fav-open-wrap">
+  <button type="button" class="fav-open" id="fav-open" aria-haspopup="dialog" aria-controls="fav-drawer" aria-expanded="false" aria-label="Saved names: 0"><span>Saved names</span><span class="fav-open-count" id="fav-open-count">0</span></button>
+</div>
+<!-- SHARED:FAVTABS:END -->
+
+<!-- SHARED:FOOTER:START -->
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-links">
+      <div class="footer-links-row">
+        <span class="footer-links-heading">Name tool</span>
+        <span class="footer-links-sep"> · </span><a href="/en/chinese-name-generator/">Chinese Name Generator</a>
+      </div>
+      <div class="footer-links-row">
+        <span class="footer-links-heading">Site info</span>
+        <a href="/en/articles/">Articles</a>
+        <span class="footer-links-sep"> · </span><a href="/en/faq">FAQ</a>
+        <span class="footer-links-sep"> · </span><a href="/en/methodology">Sources</a>
+        <span class="footer-links-sep"> · </span><a href="/en/about">About</a>
+        <span class="footer-links-sep"> · </span><a href="/en/contact">Contact</a>
+        <span class="footer-links-sep"> · </span><a href="/en/privacy">Privacy Policy</a>
+        <span class="footer-links-sep"> · </span><a href="/en/disclaimer">Disclaimer</a>
+        <span class="footer-links-item" id="consent-settings-item" hidden><span class="footer-links-sep"> · </span><button type="button" class="footer-link-btn" id="consent-settings-open" aria-haspopup="dialog">Analytics settings</button></span>
+      </div>
+    </div>
+    <hr class="footer-divider">
+    <p class="footer-tagline">NameChop helps you find a Chinese name. It's free, with no sign-up.</p>
+    <div class="footer-share">
+      <span class="footer-share-label">Share this site</span>
+      <div class="footer-share-icons">
+        <a class="footer-share-btn footer-share-facebook" href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fgetnamechop.com%2Fen%2F" target="_blank" rel="noopener" aria-label="Share on Facebook" title="Share on Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.6 21v-7.6h2.6l.4-3h-3V8.5c0-.9.3-1.5 1.5-1.5h1.6V4.3c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.9v3h2.6V21h3.1z" fill="currentColor"/></svg></a>
+        <a class="footer-share-btn footer-share-x" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fgetnamechop.com%2Fen%2F&amp;text=NameChop%3A%20get%20a%20Chinese%20name%20based%20on%20your%20English%20name%2C%20with%20the%20meaning%20of%20every%20character" target="_blank" rel="noopener" aria-label="Share on X" title="Share on X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4.6l11.4 16h-4.6z" fill="currentColor"/><path d="M19.2 4L4.8 20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></a>
+        <a class="footer-share-btn footer-share-threads" href="https://www.threads.net/intent/post?text=NameChop%3A%20get%20a%20Chinese%20name%20based%20on%20your%20English%20name%2C%20with%20the%20meaning%20of%20every%20character%20https%3A%2F%2Fgetnamechop.com%2Fen%2F" target="_blank" rel="noopener" aria-label="Share on Threads" title="Share on Threads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.2 11.3c-.4-2.2-1.9-3.3-4-3.3-2.3 0-3.8 1.4-3.8 3.4 0 1.8 1.4 3 3.2 3 2.4 0 3.6-1.8 3.6-4.6 0-.4 0-.7-.1-1M16.2 11.3c2.4.8 3.3 2.5 2.8 4.5-.7 2.6-3.3 4.2-6.8 4.2-4.6 0-7.4-3.2-7.4-8s2.8-8 7.4-8c3.5 0 5.9 1.7 6.8 4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></a>
+      </div>
+    </div>
+    <p class="footer-disclaimer">Names on this site are suggestions only.</p>
+    <p class="footer-copyright">&copy; 2026 NameChop. Made and maintained by ChuXin.</p>
+<!-- SHARED:FOOTER:END -->
+  </div>
+</footer>
+
+<!-- 提示訊息的容器先放好，加上 role 才會報讀（js/shared.js 的 toast 會用這一個） -->
+<div id="ng-toast" class="toast" role="status"></div>
+
+<script src="/js/shared.js"></script>
+<script src="/js/chinese-name.js"></script>
+<script src="/js/back-to-top.js" defer></script>
+</body>
+</html>

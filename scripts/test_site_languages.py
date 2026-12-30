@@ -5,7 +5,7 @@
 
 用法（從專案根目錄執行）：
     python -X utf8 scripts/test_site_languages.py              # 假語言用 eo
-    python -X utf8 scripts/test_site_languages.py --code=en    # 換一個語言代碼
+    python -X utf8 scripts/test_site_languages.py --code=fr    # 換一個還沒正式設定的語言代碼
 
 做法：把網站複製到系統暫存資料夾，只留中文，再加一個假語言（版型、兩個有收藏的假工具、幾個頁面、對應表），
 在副本上真的執行 sync_shared_chrome.py 與 build_sitemap.py，再用瀏覽器打開檢查。專案裡的檔案只讀不寫，跑完刪掉副本。
@@ -37,7 +37,6 @@ CODE = next((a[7:] for a in sys.argv[1:] if a.startswith("--code=")), "eo")
 BASE = "http://127.0.0.1:9"  # 只是名義上的網址，內容由 serve() 從副本供應
 SITE = "https://getnamechop.com"
 A, B = "fakea", "fakeb"  # 兩個假工具的 favKey
-SWITCH = '{% for l in langLinks %}\n<a class="t-switch" href="{{ l.url }}" aria-current="{{ l.current }}">{{ l.label }}</a>\n{% endfor %}\n'
 HREFLANG = "<!-- SHARED:HREFLANG:START -->\n<!-- SHARED:HREFLANG:END -->\n"
 count, bad = 0, 0
 
@@ -51,7 +50,8 @@ def ok(cond, what, detail=""):
 
 
 def read(path):
-    return path.read_bytes().decode("utf-8")
+    # git 在 Windows 新取出的檔案可能是 CRLF 換行，下面的比對都以 LF 為準
+    return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
 
 
 def write(path, text):
@@ -104,12 +104,12 @@ def build(site):
         data["siteByLang"] = {CODE: {"shareUrl": f"{SITE}/{CODE}/", "shareText": "fake share"}}
     edit_json(site / "data/tools.json", tools)
 
-    # 版型：假語言借用中文收藏抽屜的結構；中文頁首也放上切換連結，才看得到中文這一邊的結果
+    # 版型：假語言借用中文收藏抽屜的結構，語言切換也直接用中文頁首的那一段
     partials = site / "partials"
-    header = read(partials / "header.html")
-    if "langLinks" not in header:
-        write(partials / "header.html", header.replace("</header>", SWITCH + "</header>"))
-    write(partials / CODE / "header.html", '<header class="site-header">\n{% for tool in tools %}\n<a href="{{ tool.url }}">{{ tool.navLabel }}</a>\n{% endfor %}\n' + SWITCH + "</header>\n")
+    switch = re.search(r"^ *\{% for links in langSwitch %\}\n.*?^ *</div>\n *\{% endfor %\}\n", read(partials / "header.html"), re.S | re.M)
+    ok(switch is not None, "中文頁首有語言切換")
+    switch = switch.group(0) if switch else ""
+    write(partials / CODE / "header.html", '<header class="site-header">\n{% for tool in tools %}\n<a href="{{ tool.url }}">{{ tool.navLabel }}</a>\n{% endfor %}\n' + switch + "</header>\n")
     write(partials / CODE / "footer.html", '<footer class="site-footer"><div>{{ site.shareText }}\n{% for tool in tools %}\n<a href="{{ tool.url }}">{{ tool.footerLabel }}</a>\n{% endfor %}\n')
     for name in ("favtabs.html", "ga4.html", "hreflang.html"):
         write(partials / CODE / name, read(partials / name))
@@ -141,7 +141,8 @@ def build(site):
 
 
 def links(text):
-    return [(html.unescape(u), c) for u, c in re.findall(r'<a class="t-switch" href="(.*?)" aria-current="(.*?)">', text)]
+    block = re.search(r'<div class="lang-switch".*?</div>', text, re.S)
+    return [(html.unescape(u), c) for u, c in re.findall(r'<a href="(.*?)" lang=".*?" hreflang=".*?" aria-current="(.*?)">', block.group(0))] if block else []
 
 
 def alternates(text):
@@ -156,7 +157,7 @@ def test_sync(site):
     for rel in pages:
         text, url = read(site / rel), to_clean_url(rel)
         fake = rel.startswith(CODE + "/")
-        body = re.sub(r'<a class="t-switch".*?</a>|<link rel="alternate".*?>', "", text)
+        body = re.sub(r'<div class="lang-switch".*?</div>|<link rel="alternate".*?>', "", text, flags=re.S)
         if fake:
             ok(not [t["url"] for t in zh_tools if f'href="{t["url"]}"' in text or t["navLabel"] in text], f"{url} 沒有中文工具")
             ok(f"Nav {A}" in text and f"Foot {B}" in text and "fake share" in text, f"{url} 有假語言的工具與 site 設定")
@@ -336,6 +337,10 @@ def test_browser(site, js_with_text):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    # 正式語言在 shared.js 已經有文字，拿來當假語言會測不出缺字串
+    if CODE in [l["code"] for l in json.loads(read(ROOT / "data/site-languages.json"))["languages"]]:
+        print(f"{CODE} 是正式語言，請換一個沒設定的代碼")
+        return 1
     with tempfile.TemporaryDirectory(prefix="namechop-lang-") as tmp:
         site = Path(tmp) / "site"
         js_with_text = build(site)

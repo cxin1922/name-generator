@@ -2,7 +2,7 @@
 (function () {
   // 依 <html lang> 取文字，zh-Hant 等都算 zh。首頁、文章精選頁、FAQ 頁沒有載入 shared.js，所以這裡自己放一份。
   // 沒有這個語言的文字時顯示鍵名並報錯，不改用中文。
-  var LABELS = { zh: "回到最上方" };
+  var LABELS = { zh: "回到最上方", en: "Back to top" };
   var lang = document.documentElement.lang.toLowerCase().split("-")[0];
   var label = LABELS[lang];
   if (!label) {
@@ -21,9 +21,12 @@
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var ticking = false;
 
+  // 頁面短、捲不到一整個螢幕時，可在 <body> 加 data-back-to-top-after="像素數"，捲過這個距離就出現；沒加就維持捲過第一屏才出現。
+  var showAfter = parseInt(document.body.getAttribute("data-back-to-top-after"), 10);
+
   function update() {
     ticking = false;
-    btn.classList.toggle("is-visible", window.scrollY > window.innerHeight);
+    btn.classList.toggle("is-visible", window.scrollY > (showAfter >= 0 ? showAfter : window.innerHeight));
   }
 
   window.addEventListener("scroll", function () {

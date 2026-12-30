@@ -14,7 +14,25 @@
       "label": "中文",
       "home": "/",
       "enabled": true
+    },
+    {
+      "code": "en",
+      "prefix": "en",
+      "htmlLang": "en",
+      "hreflang": "en",
+      "partials": "partials/en",
+      "label": "English",
+      "home": "/en/",
+      "enabled": true
     }
   ],
-  "pageGroups": []
+  "pageGroups": [
+    { "pages": { "zh": "/", "en": "/en/" }, "switch": true, "hreflang": true },
+    { "pages": { "zh": "/about", "en": "/en/about" }, "switch": true, "hreflang": true },
+    { "pages": { "zh": "/contact", "en": "/en/contact" }, "switch": true, "hreflang": true },
+    { "pages": { "zh": "/privacy", "en": "/en/privacy" }, "switch": true, "hreflang": true },
+    { "pages": { "zh": "/disclaimer", "en": "/en/disclaimer" }, "switch": true, "hreflang": true },
+    { "pages": { "zh": "/faq", "en": "/en/faq" }, "switch": true, "hreflang": false },
+    { "pages": { "zh": "/methodology", "en": "/en/methodology" }, "switch": true, "hreflang": false }
+  ]
 }

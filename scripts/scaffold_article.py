@@ -9,6 +9,14 @@
 用法：在 repo 根目錄執行
     python scripts/scaffold_article.py <slug>           # 轉換，目標檔案已存在就報錯
     python scripts/scaffold_article.py <slug> --force   # 目標檔案存在也覆蓋
+    python scripts/scaffold_article.py <slug> --drafts <資料夾>   # 草稿不在這個 repo 的 docs/drafts 時指定
+英文文章（輸出到 en/articles/，slug 可以一次給多個）：
+    python scripts/scaffold_article.py --lang en <slug> [<slug>…] --drafts <資料夾> [--force]
+    python scripts/scaffold_article.py --lang en --publish 2026-12-30 [<slug>…]
+        上線當天填發布日期。直接改 en/articles/ 裡已產生的頁面，不讀草稿；
+        沒給 slug 就填所有還沒填日期的英文文章，已填的不會動。
+
+以下先寫中文文章的規則，英文不同的地方在後面「英文文章」。
 
 做的事：
 HTML（docs/drafts/<slug>.html → articles/<slug>.html）：
@@ -48,10 +56,23 @@ MD（docs/drafts/<slug>.md → articles/<slug>.md）：
 分類文章）沒有這一行，html 也沒有 canonical／og／twitter 這些 meta
 標籤、md 第一行也可能不是 `# 標題`。這支腳本遇到這種草稿會直接報錯，
 不會硬套規則產生錯誤結果；這類舊草稿請改用人工轉換。
+
+英文文章（--lang en）：
+- 日期列認「Published: to be filled」。轉換時保留原字，前面加一行 PLACEHOLDER 註解，
+  讓 check_en_site.py 列進「未填」，忘了填就不會上線；--publish 填日期時一起拿掉。
+  用 --force 重新產生已經填過日期的頁面，會沿用原本的日期。
+- GA4、HREFLANG、頁首、頁尾直接用 sync_shared_chrome.py 的規則填成英文版。
+- <head> 照現有英文頁：資源用 / 開頭的路徑；網站名稱是 NameChop；沒有 og:locale；
+  分享圖換成英文版 assets/og-image-en.png（og:image、og:image:alt、twitter:image），
+  twitter:card 用 summary_large_image。草稿原有的分享圖 meta 先刪再加，不會重複。
+- 麵包屑改連 /en/ 與 /en/articles/；英文區沒有廣告版位，拿掉草稿的 ad-slot。
+- canonical 與 og:url 不是 https://getnamechop.com/en/articles/<slug> 就報錯。
+- md 的規則和中文相同，只是斷點改認英文日期列。
 """
 
 import argparse
 import datetime
+import re
 import sys
 from pathlib import Path
 
@@ -63,6 +84,14 @@ GA4_PARTIAL = ROOT / "partials" / "ga4.html"
 ROBOTS_LINE = '<meta name="robots" content="noindex">'
 DATE_PLACEHOLDER = "發布於 上架時填"
 HEAD_OPEN = "<head>"
+
+EN_ARTICLES_DIR = ROOT / "en" / "articles"
+EN_URL = "https://getnamechop.com/en/articles/"
+EN_DATE_PLACEHOLDER = "Published: to be filled"
+EN_DATE_TODO = "    <!-- PLACEHOLDER: 發布日期，上線當天跑 scaffold_article.py --lang en --publish YYYY-MM-DD -->\n"
+EN_DATE_LINE = '    <p class="doc-updated">{}</p>\n'
+EN_OG_IMAGE = "https://getnamechop.com/assets/og-image-en.png"
+EN_OG_IMAGE_ALT = "NameChop: Find a Chinese name that sounds natural"
 
 # (置換前, 置換後)：資源路徑從 root-absolute 改成 ../ 開頭。
 # og-image.png 這組字串在 og:image 和 twitter:image 兩個 meta 各出現一次，
@@ -153,7 +182,81 @@ def transform_html(text, summary):
     return text
 
 
-def transform_md(text, summary):
+def replace_once(text, pattern, new, what):
+    """pattern 是正規表達式，必須剛好出現一次；new 照字面放入。"""
+    text, n = re.subn(pattern, lambda m: new, text, flags=re.S)
+    if n != 1:
+        raise ScaffoldError(f"html 裡的{what}應該唯一存在，實際找到 {n} 次")
+    return text
+
+
+def transform_html_en(text, summary, slug):
+    from sync_shared_chrome import load_config, sync_page
+
+    url = EN_URL + slug
+    for tag in (f'<link rel="canonical" href="{url}">\n', f'<meta property="og:url" content="{url}">\n'):
+        if text.count(tag) != 1:
+            raise ScaffoldError(f"html 裡應該有一行 {tag.strip()}")
+
+    # <head>：刪掉英文頁沒有的 meta 與草稿的分享圖，換上英文分享圖，加上共用區塊的標記
+    text = re.sub(r'<meta (name="robots"|property="og:locale"|property="og:image(?::alt)?"|name="twitter:image(?::alt)?")[^>]*>\n', "", text)
+    text = replace_once(text, r'<meta property="og:site_name" content="[^"]*">',
+                        '<meta property="og:site_name" content="NameChop">', " og:site_name ")
+    text = replace_once(text, r'<meta name="twitter:card" content="[^"]*">',
+                        '<meta name="twitter:card" content="summary_large_image">', " twitter:card ")
+    for name, tags in (
+        ('property="og:description"', f'<meta property="og:image" content="{EN_OG_IMAGE}">\n'
+                                      f'<meta property="og:image:alt" content="{EN_OG_IMAGE_ALT}">\n'),
+        ('name="twitter:description"', f'<meta name="twitter:image" content="{EN_OG_IMAGE}">\n'),
+    ):
+        lines = re.findall(rf'<meta {name} content="[^"]*">\n', text)
+        if len(lines) != 1:
+            raise ScaffoldError(f"html 裡的 {name} 應該唯一存在，實際找到 {len(lines)} 次")
+        text = text.replace(lines[0], lines[0] + tags)
+    text = replace_once(text, r"<head>\n", "<head>\n<!-- SHARED:GA4:START -->\n<!-- SHARED:GA4:END -->\n", " <head> ")
+    canonical = f'<link rel="canonical" href="{url}">\n'
+    text = text.replace(canonical, canonical + "<!-- SHARED:HREFLANG:START -->\n<!-- SHARED:HREFLANG:END -->\n")
+    summary.append("<head> 改成英文頁格式，刪掉 noindex，分享圖換成英文版")
+
+    # 麵包屑與廣告版位
+    text = replace_once(text, r'<a href="/(?:en/)?">Home</a> &gt; <a href="/(?:en/)?articles/">Articles</a> &gt; ',
+                        '<a href="/en/">Home</a> &gt; <a href="/en/articles/">Articles</a> &gt; ', "麵包屑")
+    text = re.sub(r'  <div class="ad-slot">.*?</div>\n\n?', "", text, flags=re.S)
+    summary.append("麵包屑改連英文區，拿掉廣告版位")
+
+    # 發布日期先不填
+    line = EN_DATE_LINE.format(EN_DATE_PLACEHOLDER)
+    text = replace_once(text, re.escape(line), EN_DATE_TODO + line, f"「{EN_DATE_PLACEHOLDER}」")
+    summary.append(f"保留「{EN_DATE_PLACEHOLDER}」，上線當天用 --publish 填")
+
+    # 共用區塊
+    for block in ("HEADER", "FOOTER"):
+        if f"<!-- SHARED:{block}:START -->" not in text:
+            raise ScaffoldError(f"html 裡沒有 SHARED:{block} 標記")
+    text = sync_page(f"en/articles/{slug}.html", text, load_config(ROOT), ROOT, [])
+    summary.append("GA4、HREFLANG、頁首、頁尾填成英文版")
+    return text
+
+
+def publish_en(slugs, date):
+    """把已產生的英文文章填上發布日期，回傳填了哪些。"""
+    todo = EN_DATE_TODO + EN_DATE_LINE.format(EN_DATE_PLACEHOLDER)
+    done = EN_DATE_LINE.format(f"Published: {date:%B} {date.day}, {date.year}")
+    paths = [EN_ARTICLES_DIR / f"{s}.html" for s in slugs]
+    if not slugs:
+        paths = [p for p in sorted(EN_ARTICLES_DIR.glob("*.html")) if todo in read_text(p)[0]]
+    output = []
+    for path in paths:
+        text, crlf = read_text(path)
+        if text.count(todo) != 1:
+            raise ScaffoldError(f"{path} 沒有待填的日期列，可能已經填過，全部都沒有寫入")
+        output.append((path, text.replace(todo, done), crlf))
+    for item in output:
+        write_text(*item)
+    return [path.stem for path in paths]
+
+
+def transform_md(text, summary, placeholder=DATE_PLACEHOLDER):
     lines = text.split("\n")
     if not lines or not lines[0].startswith("# "):
         raise ScaffoldError(
@@ -162,30 +265,31 @@ def transform_md(text, summary):
         )
     title = lines[0][2:].strip()
 
-    n_breakpoint = sum(1 for line in lines if line.strip() == DATE_PLACEHOLDER)
+    n_breakpoint = sum(1 for line in lines if line.strip() == placeholder)
     if n_breakpoint != 1:
         raise ScaffoldError(
-            f"md 草稿裡「{DATE_PLACEHOLDER}」這一行應該唯一存在，實際找到 {n_breakpoint} 次——"
+            f"md 草稿裡「{placeholder}」這一行應該唯一存在，實際找到 {n_breakpoint} 次——"
             "這份草稿可能不是這支腳本假設的現行格式，不要硬套，請改用人工轉換"
         )
-    breakpoint_idx = next(i for i, line in enumerate(lines) if line.strip() == DATE_PLACEHOLDER)
+    breakpoint_idx = next(i for i, line in enumerate(lines) if line.strip() == placeholder)
 
     body_lines = lines[:breakpoint_idx]
     while body_lines and body_lines[-1].strip() == "":
         body_lines.pop()
 
     summary.append(f"標題：{title}")
-    summary.append(f"本文保留到「{DATE_PLACEHOLDER}」之前，捨棄之後 {len(lines) - breakpoint_idx} 行（含延伸閱讀與工作附錄）")
+    summary.append(f"本文保留到「{placeholder}」之前，捨棄之後 {len(lines) - breakpoint_idx} 行（含延伸閱讀與工作附錄）")
 
     header = f"<!-- 原標題：{title} -->\n\n"
     return header + "\n".join(body_lines) + "\n"
 
 
-def scaffold(slug, force):
-    draft_html = DRAFTS_DIR / f"{slug}.html"
-    draft_md = DRAFTS_DIR / f"{slug}.md"
-    out_html = ARTICLES_DIR / f"{slug}.html"
-    out_md = ARTICLES_DIR / f"{slug}.md"
+def scaffold(slug, force, lang="zh", drafts_dir=DRAFTS_DIR):
+    out_dir = EN_ARTICLES_DIR if lang == "en" else ARTICLES_DIR
+    draft_html = drafts_dir / f"{slug}.html"
+    draft_md = drafts_dir / f"{slug}.md"
+    out_html = out_dir / f"{slug}.html"
+    out_md = out_dir / f"{slug}.md"
 
     if not draft_html.exists():
         raise ScaffoldError(f"找不到草稿：{draft_html}")
@@ -201,13 +305,45 @@ def scaffold(slug, force):
     md_text, md_crlf = read_text(draft_md)
 
     html_summary, md_summary = [], []
-    new_html = transform_html(html_text, html_summary)
-    new_md = transform_md(md_text, md_summary)
+    if lang == "en":
+        new_html = transform_html_en(html_text, html_summary, slug)
+        new_md = transform_md(md_text, md_summary, EN_DATE_PLACEHOLDER)
+        dated = out_html.exists() and re.search(r'    <p class="doc-updated">Published: \w+ \d+, \d{4}</p>\n', read_text(out_html)[0])
+        if dated:
+            new_html = new_html.replace(EN_DATE_TODO + EN_DATE_LINE.format(EN_DATE_PLACEHOLDER), dated.group(0))
+            html_summary.append(f"沿用原本的日期：{dated.group(0).strip()}")
+        out_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        new_html = transform_html(html_text, html_summary)
+        new_md = transform_md(md_text, md_summary)
 
     write_text(out_html, new_html, html_crlf)
     write_text(out_md, new_md, md_crlf)
 
     return html_summary, md_summary
+
+
+def main_en(args):
+    try:
+        if args.publish:
+            done = publish_en(args.slug, args.publish)
+            print(f"已填發布日期 {args.publish}，共 {len(done)} 篇：" + "、".join(done))
+            return 0
+        for slug in args.slug:
+            html_summary, md_summary = scaffold(slug, args.force, "en", args.drafts)
+            print(f"已產生 en/articles/{slug}.html、.md：")
+            for line in html_summary + md_summary:
+                print("  " + line)
+    except ScaffoldError as e:
+        print(f"錯誤：{e}")
+        return 1
+    print()
+    print("還需要另外處理：en/articles/index.html 的文章卡片、相關頁面的連結、sitemap.xml（英文區上線時才產生）")
+    print("建議接著跑：")
+    print("  python scripts/sync_shared_chrome.py --check")
+    print("  python -X utf8 scripts/check_en_site.py")
+    print("  check_related.py --lang en --root <這個 repo 的資料夾>")
+    return 0
 
 
 def main():
@@ -216,20 +352,34 @@ def main():
     parser = argparse.ArgumentParser(
         description="把 docs/drafts/<slug>.html / .md 轉成 articles/<slug>.html / .md 的機械式樣板轉換"
     )
-    parser.add_argument("slug", help="文章 slug，例如 gougou-tingdedong-mingzi")
+    parser.add_argument("slug", nargs="*", help="文章 slug，例如 gougou-tingdedong-mingzi；英文可以一次給多個")
+    parser.add_argument("--lang", choices=("zh", "en"), default="zh", help="文章語言，預設 zh；en 輸出到 en/articles/")
+    parser.add_argument("--drafts", type=Path, default=DRAFTS_DIR, help="草稿資料夾，預設是這個 repo 的 docs/drafts")
+    parser.add_argument("--publish", type=datetime.date.fromisoformat, metavar="YYYY-MM-DD",
+                        help="只用於英文：替已產生的頁面填發布日期，沒給 slug 就填全部還沒填的")
     parser.add_argument("--force", action="store_true", help="目標檔案已存在也覆蓋")
     args = parser.parse_args()
+    if args.publish and args.lang != "en":
+        parser.error("--publish 只用於 --lang en")
+    if not args.publish and not args.slug:
+        parser.error("要給文章 slug")
+    if args.lang == "zh" and len(args.slug) != 1:
+        parser.error("中文文章一次轉一篇")
+
+    if args.lang == "en":
+        return main_en(args)
+    slug = args.slug[0]
 
     try:
-        html_summary, md_summary = scaffold(args.slug, args.force)
+        html_summary, md_summary = scaffold(slug, args.force, drafts_dir=args.drafts)
     except ScaffoldError as e:
         print(f"錯誤：{e}")
         return 1
 
-    print(f"已產生 articles/{args.slug}.html：")
+    print(f"已產生 articles/{slug}.html：")
     for line in html_summary:
         print("  " + line)
-    print(f"已產生 articles/{args.slug}.md：")
+    print(f"已產生 articles/{slug}.md：")
     for line in md_summary:
         print("  " + line)
     print()

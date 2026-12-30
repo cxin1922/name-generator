@@ -26,6 +26,10 @@ const NG = (function () {
       favAdded: "已收藏",
       favAddedToast: "已加入收藏",
       favRemovedToast: "已取消收藏",
+      // 沒有真的寫進瀏覽器時的訊息，用 toastLines 分兩行顯示
+      favAddFailed: "沒有收藏成功\n瀏覽器沒有讓本站儲存資料",
+      favRemoveFailed: "沒有取消成功\n瀏覽器沒有讓本站更改資料",
+      favClearFailed: "沒有清空成功\n瀏覽器沒有讓本站更改資料",
       favOpenLabel: "我的收藏，共 {count} 個",
       favCrossNote: "這是「{tool}」的收藏，跟目前頁面的收藏分開存放；分享連結會開啟{tool}頁面。",
       favCrossLink: "前往{tool} →",
@@ -36,6 +40,32 @@ const NG = (function () {
       favClearAllConfirm: "確定要清空所有工具的 {count} 筆收藏嗎？這個動作無法復原。",
       favClearAllDone: "已清空全部收藏",
       favStorageWarning: "💡 收藏只存在這台裝置的瀏覽器裡，清除瀏覽資料或換手機、換電腦就看不到了；想長期保留，請用卡片上的「分享」產生網址存起來。",
+    },
+    en: {
+      copy: "Copy",
+      copied: "Copied “{text}”",
+      copyFailed: "Couldn't copy. Please select the text and copy it yourself.",
+      share: "Share",
+      shareCopied: "Link copied. Anyone you send it to can see “{name}”.",
+      favAdd: "Save",
+      favAdded: "Saved",
+      favAddedToast: "Name saved",
+      favRemovedToast: "Name removed from saved names",
+      // 前兩句和 js/chinese-name.js 的 FAV_FAILED 相同，改一邊要一起改
+      favAddFailed: "Couldn't save this name.\nYour browser didn't allow this site to store it.",
+      favRemoveFailed: "Couldn't remove this name from your saved names.\nYour browser didn't allow the change.",
+      favClearFailed: "Couldn't clear your saved names.\nYour browser didn't allow the change.",
+      favOpenLabel: "Saved names: {count}",
+      // 結尾的空格要留，後面直接接連結
+      favCrossNote: "These are your saved {tool}. They're kept separately from the names saved on this page. Share links open the page for {tool}. ",
+      favCrossLink: "Go to {tool} →",
+      favClearTool: "Clear saved {tool}",
+      favClearToolConfirm: "Clear all your saved {tool}? Total to delete: {count}. This can't be undone.",
+      favClearToolDone: "Saved {tool} cleared",
+      favClearAll: "Clear all saved names ({count})",
+      favClearAllConfirm: "Clear saved names from every tool? Total to delete: {count}. This can't be undone.",
+      favClearAllDone: "All saved names cleared",
+      favStorageWarning: "💡 Saved names are stored only in this browser. They'll be gone if you clear your browsing data, and they won't show up on another device. To keep a name, tap Share on its card and save the link.",
     },
   };
 
@@ -303,6 +333,14 @@ const NG = (function () {
       meaningFallback: "",
       shareFields: ["name"],
     },
+    // 英文名轉中文名：分享網址只帶中文名，打開時再查回內容（js/chinese-name.js）。
+    chinese: {
+      label: "Chinese names",
+      lang: "en",
+      dir: "en/chinese-name-generator",
+      meaningFallback: "",
+      shareFields: ["name"],
+    },
   };
   // pageTool：目前所在的工具頁；viewTool：抽屜目前顯示哪個工具的收藏（由抽屜裡的切換鈕切換，每次打開都從 pageTool 開始）。
   const favState = { pageTool: null, viewTool: null };
@@ -349,6 +387,36 @@ const NG = (function () {
       /* localStorage 不可用（隱私模式等）時，收藏在本次瀏覽仍可視覺切換，但不會被儲存 */
     }
     return nowFavorited;
+  }
+
+  // 失敗訊息拆成兩行傳給 toast，顯示時間才夠讀完。
+  function toastLines(key) {
+    toast(uiText(key).split("\n"));
+  }
+
+  // 收藏按鈕按下後用這個：切換、讀回來確認真的寫進瀏覽器，再顯示結果。回傳讀回來的收藏狀態。
+  // 寫入失敗時 toggleFavorite 照樣回傳切換後的狀態，不能直接拿來顯示。btn 是被按的按鈕，用來判斷使用者原本要收藏還是取消。
+  function toggleFavoriteWithToast(tool, candidate, btn) {
+    const wasShownSaved = btn.classList.contains("favorited");
+    const wanted = toggleFavorite(tool, candidate);
+    const nowFav = isFavorited(tool, candidate.id);
+    if (nowFav === wanted) toast(uiText(nowFav ? "favAddedToast" : "favRemovedToast"));
+    else toastLines(wasShownSaved ? "favRemoveFailed" : "favAddFailed");
+    return nowFav;
+  }
+
+  // getFavorites 讀不到時也回傳空陣列，確認有沒有清空時要先分清楚是空的還是讀不到。
+  function canReadFavorites(tool) {
+    try {
+      localStorage.getItem(favKey(tool));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function favoritesCleared(tool) {
+    return canReadFavorites(tool) && getFavorites(tool).length === 0;
   }
 
   // 第四十四節：收藏抽屜「清空收藏」——一次清掉目前正在看的那個工具的全部收藏（不影響另一個
@@ -710,8 +778,7 @@ const NG = (function () {
     favBtn.textContent = uiText(isFavorited(tool, c.id) ? "favAdded" : "favAdd");
     favBtn.addEventListener("click", () => {
       const index = Array.from(card.parentNode.children).indexOf(card);
-      const nowFav = toggleFavorite(tool, c);
-      toast(uiText(nowFav ? "favAddedToast" : "favRemovedToast"));
+      toggleFavoriteWithToast(tool, c, favBtn);
       refreshFavorites();
       // 列表重畫後原本的按鈕已經不在，焦點移到補上來的那張卡；一張都不剩就移到 ×，鍵盤操作才不會掉到抽屜外面。
       const left = document.querySelectorAll("#favorites-grid [data-fav-id]");
@@ -893,12 +960,16 @@ const NG = (function () {
       clearBtn.addEventListener("click", () => {
         const tool = favState.viewTool;
         const n = getFavorites(tool).length;
-        if (n === 0) return;
+        if (n === 0) {
+          if (!canReadFavorites(tool)) toastLines("favClearFailed");
+          return;
+        }
         if (!window.confirm(uiText("favClearToolConfirm", { tool: FAV_TOOLS[tool].label, count: n }))) return;
         clearAllFavorites(tool);
         refreshFavorites();
-        toast(uiText("favClearToolDone", { tool: FAV_TOOLS[tool].label }));
-        if (closeBtn) closeBtn.focus(); // 清空鈕這時已經藏起來，焦點要有地方去
+        if (favoritesCleared(tool)) toast(uiText("favClearToolDone", { tool: FAV_TOOLS[tool].label }));
+        else toastLines("favClearFailed");
+        if (clearBtn.hidden && closeBtn) closeBtn.focus(); // 清空後按鈕會藏起來，焦點要有地方去；沒清成就留在原處
       });
     }
     const clearAllBtn = document.getElementById("fav-clear-all");
@@ -906,12 +977,20 @@ const NG = (function () {
       clearAllBtn.addEventListener("click", () => {
         const tools = pageFavTools();
         const n = tools.reduce((sum, tool) => sum + getFavorites(tool).length, 0);
-        if (n === 0) return;
+        if (n === 0) {
+          if (!canReadFavorites(pageTool)) toastLines("favClearFailed");
+          return;
+        }
         if (!window.confirm(uiText("favClearAllConfirm", { count: n }))) return;
         tools.forEach(clearAllFavorites); // 只動各工具的 ng_favorites_ key，其他本機資料不碰
-        show(pageTool);
-        toast(uiText("favClearAllDone"));
-        if (closeBtn) closeBtn.focus();
+        if (tools.every(favoritesCleared)) {
+          show(pageTool);
+          toast(uiText("favClearAllDone"));
+        } else {
+          refreshFavorites(); // 沒清成就留在正在看的工具
+          toastLines("favClearFailed");
+        }
+        if (clearAllBtn.hidden && closeBtn) closeBtn.focus();
       });
     }
     document.addEventListener("keydown", (e) => {
@@ -1469,6 +1548,7 @@ const NG = (function () {
     getFavorites,
     isFavorited,
     toggleFavorite,
+    toggleFavoriteWithToast,
     clearAllFavorites,
     buildShareUrl,
     readSharedFromUrl,

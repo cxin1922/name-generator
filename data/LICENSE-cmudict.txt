@@ -1,6 +1,18 @@
 The English pronunciations used to derive the zhSound field in
 english-names.json are based on the CMU Pronouncing Dictionary.
 
+In english-names.json, the kk and firstSounds fields are also derived from
+these pronunciations. Some names use pronunciations from other sources (see
+the notes in that file).
+
+The Chinese name generator for English names (/en/chinese-name-generator/)
+also uses data derived from this dictionary:
+- cn-name-sounds.json: approximate Chinese syllables for English first names
+  and surnames, converted from these pronunciations. The names listed under
+  "exceptions" in that file use pronunciations set by hand instead.
+- cn-name-surnames.json: the pairing of English surnames with Chinese
+  surnames was worked out with the help of these pronunciations.
+
 Source: https://github.com/cmusphinx/cmudict
 License text: https://raw.githubusercontent.com/cmusphinx/cmudict/master/LICENSE
 

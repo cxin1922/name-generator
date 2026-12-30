@@ -33,6 +33,8 @@ site 設定與版型。tools.json 的工具沒填 lang 就是中文；中文以�
     lang       這一頁的語言（data/site-languages.json 的那一筆）
     langLinks  語言切換連結，每筆有 label、url、htmlLang、current（這一頁的語言是 page，其他是 false，
                可直接當 aria-current 的值）。有對應頁就連對應頁，沒有就連該語言首頁；只有一種語言時是空清單
+    langSwitch 把 langLinks 再包一層：有切換連結時是只有一筆的清單，沒有時是空清單。版型沒有 if，
+               切換鈕外面要有容器時用 for 包住容器，沒有連結時整個容器就不輸出
     hreflangs  要標 hreflang 的頁面，每筆有 hreflang、url（完整網址，包含這一頁自己）；沒有時是空清單
     current、others  只有 FAVTABS 有
 
@@ -272,7 +274,8 @@ def language_context(rel_path, data):
         alternates = [{"hreflang": l["hreflang"], "url": BASE_URL + group["pages"][l["code"]]}
                       for l in enabled if l["code"] in group["pages"]]
     # 只有自己一種語言時沒有東西可切換，也不用標
-    return lang, {"lang": lang, "langLinks": links if len(links) > 1 else [],
+    links = links if len(links) > 1 else []
+    return lang, {"lang": lang, "langLinks": links, "langSwitch": [links] if links else [],
                   "hreflangs": alternates if len(alternates) > 1 else []}
 
 

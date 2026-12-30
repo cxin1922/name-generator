@@ -1391,8 +1391,7 @@ function createPenGen(core) {
     actions.appendChild(actionBtn("複製", () => NG.copyText(c.fullName)));
     const isFav = NG.isFavorited(TOOL, c.id);
     const fav = actionBtn(isFav ? "已收藏" : "收藏", () => {
-      const on = NG.toggleFavorite(TOOL, c);
-      NG.toast(on ? "已加入收藏" : "已取消收藏");
+      NG.toggleFavoriteWithToast(TOOL, c, fav);
       NG.refreshFavorites(); // 會同步所有帶 data-fav-id 的按鈕
     });
     fav.dataset.favId = c.id;

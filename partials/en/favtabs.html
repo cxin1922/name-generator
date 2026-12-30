@@ -1,0 +1,28 @@
+{# 英文工具頁的「Saved names」按鈕＋收藏抽屜，結構與說明見 partials/favtabs.html，改結構時兩份要一起改。 #}
+<div class="fav-drawer-overlay" id="fav-drawer-overlay" hidden></div>
+<aside class="fav-drawer" id="fav-drawer" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="fav-drawer-title">
+  <div class="fav-drawer-header">
+    <div class="fav-drawer-top">
+      <h2 id="fav-drawer-title">Saved names</h2>
+      <div class="fav-drawer-actions">
+        <button type="button" class="fav-drawer-clear" id="fav-drawer-clear" hidden>Clear saved {{ current.favLabel }}</button>
+        <button type="button" class="fav-drawer-close" id="fav-drawer-close" aria-label="Close saved names">×</button>
+      </div>
+    </div>
+    <div class="fav-switch" id="fav-switch" role="group" aria-label="Choose which saved names to view" hidden>
+      <button type="button" class="fav-switch-btn" data-fav-switch="{{ current.favKey }}" aria-pressed="true">{{ current.favLabel }} <span data-fav-count="{{ current.favKey }}">0</span></button>
+      {% for tool in others %}
+      <button type="button" class="fav-switch-btn" data-fav-switch="{{ tool.favKey }}" aria-pressed="false" hidden>{{ tool.favLabel }} <span data-fav-count="{{ tool.favKey }}">0</span></button>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="fav-drawer-body">
+    <p class="fav-drawer-cross-note" id="fav-drawer-cross-note" hidden></p>
+    <p class="favorites-empty-hint" id="favorites-empty-hint">No saved names yet. Tap Save on a name to keep it here. Saved names stay in this browser only.</p>
+    <div class="candidate-grid" id="favorites-grid"></div>
+    <button type="button" class="fav-clear-all" id="fav-clear-all" hidden>Clear all saved names (0)</button>
+  </div>
+</aside>
+<div class="fav-open-wrap" id="fav-open-wrap">
+  <button type="button" class="fav-open" id="fav-open" aria-haspopup="dialog" aria-controls="fav-drawer" aria-expanded="false" aria-label="Saved names: 0"><span>Saved names</span><span class="fav-open-count" id="fav-open-count">0</span></button>
+</div>
