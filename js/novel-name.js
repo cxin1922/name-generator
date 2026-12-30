@@ -675,36 +675,81 @@
   let viewHistory = null;
   let currentView = "step1";
   let hasSharedContent = false;
+  const LOAD_TIMEOUT = 15000; // 資料檔 15 秒還沒收完就當成載入失敗，讓「重新載入」出現
   function $(sel) { return document.querySelector(sel); }
   function $all(sel) { return Array.from(document.querySelectorAll(sel)); }
 
+  // 已經載好或還在載的資料檔。重試時只重抓失敗的，網路慢的時候每重試一次都會有進度。
+  const dataFiles = {};
+
+  function fetchJson(file) {
+    if (!dataFiles[file]) {
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), LOAD_TIMEOUT);
+      dataFiles[file] = fetch("../data/" + file, { cache: "no-store", signal: stop.signal }).then((r) => {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      }).catch((e) => {
+        delete dataFiles[file];
+        throw e;
+      }).finally(() => clearTimeout(timer));
+    }
+    return dataFiles[file];
+  }
+
+  // 失敗時回傳 false，不丟例外
+  function loadData() {
+    return Promise.all([
+      fetchJson("chars-base.json"),
+      fetchJson("novel-extra-gufeng.json"),
+      fetchJson("novel-extra-modern.json"),
+      fetchJson("novel-extra-campus.json"),
+      fetchJson("novel-extra-mystery.json"),
+      fetchJson("novel-fantasy.json"),
+      fetchJson("novel-japanese.json"),
+      fetchJson("novel-scifi.json"),
+      fetchJson("surname-avoid.json"),
+    ]).then(([cb, gufeng, modern, campus, mystery, fantasy, japanese, scifi, surnameAvoid]) => {
+      core = createNovelCore(cb, NG);
+      surnameConflicts = NG.createSurnameConflict(surnameAvoid, (ch) => core.charInfo(ch).pinyin);
+      extraByStyle.gufeng = gufeng;
+      extraByStyle.modern = modern;
+      extraByStyle.campus = campus;
+      extraByStyle.mystery = mystery;
+      namePoolByStyle.fantasy = fantasy;
+      namePoolByStyle.japanese = japanese;
+      namePoolByStyle.scifi = scifi;
+      POOL_STYLES.forEach((style) => { poolCores[style] = createPoolCore(namePoolByStyle[style].names, style); });
+      return true;
+    }).catch(() => false);
+  }
+
+  function showDataError(on) {
+    const btn = $("#btn-next");
+    $("#data-error").hidden = !on;
+    btn.disabled = on;
+    btn.textContent = "下一步";
+  }
+
+  async function retryData() {
+    const retry = $("#btn-retry-data");
+    retry.disabled = true;
+    retry.textContent = "重新載入中…";
+    const ok = await loadData();
+    retry.disabled = false;
+    retry.textContent = "重新載入";
+    showDataError(!ok);
+    if (ok) onDataReady();
+    NG.toast(ok ? "名字資料載入好了，可以繼續填寫" : "還是載入失敗，請檢查網路後再試一次");
+  }
+
   async function init() {
-    // 收藏不需要字庫，先啟用：字庫還在載入或載入失敗時，「我的收藏」也能用。
+    const nextBtn = $("#btn-next");
+    nextBtn.disabled = true;
+    nextBtn.textContent = "名字資料載入中…";
+    // 收藏與表單不需要字庫，先啟用：字庫還在載入或載入失敗時也能用，填的內容照樣記到 state。
     NG.initFavoritesDrawer("novel");
     refreshFavoritesSection();
-
-    const [cb, gufeng, modern, campus, mystery, fantasy, japanese, scifi, surnameAvoid] = await Promise.all([
-      fetch("../data/chars-base.json", { cache: "no-store" }).then((r) => r.json()),
-      fetch("../data/novel-extra-gufeng.json", { cache: "no-store" }).then((r) => r.json()),
-      fetch("../data/novel-extra-modern.json", { cache: "no-store" }).then((r) => r.json()),
-      fetch("../data/novel-extra-campus.json", { cache: "no-store" }).then((r) => r.json()),
-      fetch("../data/novel-extra-mystery.json", { cache: "no-store" }).then((r) => r.json()),
-      fetch("../data/novel-fantasy.json", { cache: "no-store" }).then((r) => r.json()),
-      fetch("../data/novel-japanese.json", { cache: "no-store" }).then((r) => r.json()),
-      fetch("../data/novel-scifi.json", { cache: "no-store" }).then((r) => r.json()),
-      fetch("../data/surname-avoid.json", { cache: "no-store" }).then((r) => r.json()),
-    ]);
-    core = createNovelCore(cb, NG);
-    surnameConflicts = NG.createSurnameConflict(surnameAvoid, (ch) => core.charInfo(ch).pinyin);
-    extraByStyle.gufeng = gufeng;
-    extraByStyle.modern = modern;
-    extraByStyle.campus = campus;
-    extraByStyle.mystery = mystery;
-    namePoolByStyle.fantasy = fantasy;
-    namePoolByStyle.japanese = japanese;
-    namePoolByStyle.scifi = scifi;
-    POOL_STYLES.forEach((style) => { poolCores[style] = createPoolCore(namePoolByStyle[style].names, style); });
-
     bindSingleSelect("gender", (v) => { state.gender = v; });
     bindSingleSelect("style", onStyleChange);
     document.querySelector('.option-row[data-field="nameKind"]').addEventListener("click", (e) => {
@@ -731,22 +776,30 @@
     });
     $("#special-request").addEventListener("input", (e) => { state.specialRequest = e.target.value; });
 
+    bindStepNav();
+    bindResultActions();
+    bindResetForm();
+    // 表單先統一成預設值：還沒載完就重新整理時，瀏覽器會自己填回輸入框，但沒有寫進 state。
+    // 姓氏提示、分類停用狀態、氣質的「請先選擇小說分類」提示也在這裡一起畫好（HTML 預設是隱藏或空白）。
+    clearStep1Fields();
+    clearStep2Fields();
+    $("#btn-start-own").addEventListener("click", () => {
+      viewHistory.forward("step1");
+      showView("step1");
+    });
+    $("#btn-retry-data").addEventListener("click", retryData);
+
+    const ok = await loadData();
+    showDataError(!ok);
+    if (ok) onDataReady();
+  }
+
+  // 資料載入成功後才能做的事。第一次載入或重試成功時執行，只會跑一次。
+  function onDataReady() {
     // 性格標籤清單不隨小說分類改變（見 currentPersonalityList），只需渲染一次；
     // 放進 onStyleChange 裡重複渲染是這次修的 bug 之一：每次切風格都重畫這個區塊，
     // 會把使用者已經點選的性格標籤一併清空（見 NOTES.md）。
     renderPersonalityRow();
-    renderQualityRow(); // 尚未選小說分類時顯示「請先選擇小說分類」提示，跟性格標籤不同，氣質選項本身依分類換文字
-    // 預設姓氏模式是「隨機」，兩個函式都要在 init 時跑一次，不能只靠使用者點擊姓氏模式按鈕才觸發
-    // ——HTML 預設 hidden、按鈕預設都不是 disabled，如果不在這裡主動同步一次，使用者完全不碰
-    // 姓氏欄位、直接翻到第 2 頁時，畫面會跟「隨機模式下這三類本來就該停用」的實際邏輯對不上
-    // （這是這次擴大到「隨機」模式時才發現的既有缺口，複姓模式當時沒碰到是因為複姓不是預設值，
-    // 一定要使用者先點過，點擊事件本身就會觸發同步，見 NOTES.md）。
-    updateStyleAvailability();
-    updateSurnameRandomHint();
-
-    bindStepNav();
-    bindResultActions();
-    bindResetForm();
 
     let sharedList = null;
     const sharedAll = NG.readSharedAllFromUrl();
@@ -758,10 +811,6 @@
     }
     if (sharedList) renderSharedCandidates(sharedList);
     hasSharedContent = !!sharedList;
-    $("#btn-start-own").addEventListener("click", () => {
-      viewHistory.forward("step1");
-      showView("step1");
-    });
 
     initViewHistory();
   }
@@ -775,7 +824,10 @@
     const cur = viewHistory.current();
     if (cur) {
       const session = NG.loadSession("novel", viewHistory.sid);
-      if (session) {
+      if (session && formHasContent()) {
+        // 重新整理後，資料還沒載完就已經重新填寫：以現在填的為準，不拿之前的內容蓋掉。
+        if (cur.ngView !== "shared") view = "step1";
+      } else if (session) {
         restoreSession(session);
         view = cur.ngView;
         depth = cur.ngDepth;
@@ -786,7 +838,7 @@
     if (fallback === "shared" && !hasSharedContent) fallback = "step1";
     if (fallback !== view) { view = fallback; depth = 0; }
     viewHistory.replace(view, depth);
-    showView(view);
+    showView(view, true); // 載入期間就能填表單，載完不能把正在填的人拉走
   }
 
   function saveSession() {
@@ -825,7 +877,8 @@
   }
 
   // 只負責畫面切換，不碰 history（同 baby-name.js）。
-  function showView(view) {
+  // keepPosition：留在表單時不捲動；結果與分享畫面照常捲動。
+  function showView(view, keepPosition) {
     if (view === "result" && lastCandidates.length === 0) view = "step2";
     if (view === "shared" && !hasSharedContent) view = "step1";
     currentView = view;
@@ -850,7 +903,7 @@
     $("#result-section").hidden = true;
     $(".form-card").hidden = false;
     hideStepError();
-    goToStep(view === "step2" ? 2 : 1);
+    goToStep(view === "step2" ? 2 : 1, keepPosition);
   }
 
   // 「我的收藏」按鈕與抽屜由 shared.js 統一渲染，見 NOTES.md 第三十節、第一百零九節。
@@ -1126,6 +1179,7 @@
     $("#btn-prev").addEventListener("click", () => { hideStepError(); viewHistory.backTo("step1"); });
     $("#novel-form").addEventListener("submit", (e) => {
       e.preventDefault();
+      if (!viewHistory) return; // 資料還沒載完，在輸入框按 Enter 也會走到這裡
       // 第 1 頁的必填已經在「下一步」擋過，這裡只補第 2 頁（小說分類）跟防呆重複檢查。
       const errors = validateCurrentStep();
       if (errors.length > 0) { showStepError(errors); return; }
@@ -1135,7 +1189,7 @@
     });
   }
 
-  function goToStep(step) {
+  function goToStep(step, keepPosition) {
     if (step === 2 && !state.style) {
       // 允許先看到欄位，但小說分類為必填，離開表單前會再擋一次
     }
@@ -1148,7 +1202,7 @@
     $("#step-indicator").textContent = step === 1
       ? "第 1 頁／共 2 頁：角色基本資料"
       : "第 2 頁／共 2 頁：小說分類與角色設定";
-    NG.scrollToWorkArea($("#step-indicator"));
+    if (!keepPosition) NG.scrollToWorkArea($("#step-indicator"));
   }
 
   function bindResultActions() {
@@ -1271,10 +1325,11 @@
     $("#lock-status").hidden = true;
 
     // 清掉 sessionStorage 裡這個頁面實例存的表單狀態，不然清空後重新整理又會還原回剛才的選項。
-    NG.clearSession("novel", viewHistory.sid);
+    // 資料還沒載完時 viewHistory 還沒建立，識別碼從瀏覽紀錄讀（重新整理的情況才會有）。
+    NG.clearSession("novel", viewHistory ? viewHistory.sid : (window.history.state || {}).ngSid);
 
     // 回到步驟 1：跟「修改條件」同一套退回瀏覽紀錄的做法（NG.createViewHistory），不是另推一筆新紀錄。
-    viewHistory.backTo("step1");
+    if (viewHistory) viewHistory.backTo("step1");
     NG.toast("已清空，重新開始填寫");
   }
 

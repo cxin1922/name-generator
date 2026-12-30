@@ -475,31 +475,93 @@
   let viewHistory = null;
   let currentView = "step1";
   let hasSharedContent = false;
+  const LOAD_TIMEOUT = 15000; // 資料檔 15 秒還沒收完就當成載入失敗，讓「重新載入」出現
   function $(sel) { return document.querySelector(sel); }
   function $all(sel) { return Array.from(document.querySelectorAll(sel)); }
 
+  // 已經載好或還在載的資料檔。重試時只重抓失敗的，網路慢的時候每重試一次都會有進度。
+  const dataFiles = {};
+
+  function fetchJson(file) {
+    if (!dataFiles[file]) {
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), LOAD_TIMEOUT);
+      dataFiles[file] = fetch("../data/" + file, { signal: stop.signal }).then((r) => {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      }).catch((e) => {
+        delete dataFiles[file];
+        throw e;
+      }).finally(() => clearTimeout(timer));
+    }
+    return dataFiles[file];
+  }
+
+  // 失敗時回傳 false，不丟例外
+  function loadData() {
+    return Promise.all([
+      fetchJson("chars-base.json"),
+      fetchJson("baby-extra.json"),
+      fetchJson("surname-avoid.json"),
+    ]).then(([cb, be, sa]) => {
+      babyExtra = be;
+      core = createBabyCore(cb, be, NG);
+      surnameConflicts = NG.createSurnameConflict(sa, (ch) => core.charInfo(ch).pinyin);
+      return true;
+    }).catch(() => false);
+  }
+
+  function showDataError(on) {
+    const btn = $("#btn-next");
+    $("#data-error").hidden = !on;
+    btn.disabled = on;
+    btn.textContent = "下一步";
+  }
+
+  async function retryData() {
+    const retry = $("#btn-retry-data");
+    retry.disabled = true;
+    retry.textContent = "重新載入中…";
+    const ok = await loadData();
+    retry.disabled = false;
+    retry.textContent = "重新載入";
+    showDataError(!ok);
+    if (ok) onDataReady();
+    NG.toast(ok ? "名字資料載入好了，可以繼續填寫" : "還是載入失敗，請檢查網路後再試一次");
+  }
+
   async function init() {
-    // 收藏不需要字庫，先啟用：字庫還在載入或載入失敗時，「我的收藏」也能用。
+    const btn = $("#btn-next");
+    btn.disabled = true;
+    btn.textContent = "名字資料載入中…";
+    // 收藏與表單不需要字庫，先啟用：字庫還在載入或載入失敗時也能用，填的內容照樣記到 state。
     NG.initFavoritesDrawer("baby");
     refreshFavoritesSection();
-
-    const [cb, be, sa] = await Promise.all([
-      fetch("../data/chars-base.json").then((r) => r.json()),
-      fetch("../data/baby-extra.json").then((r) => r.json()),
-      fetch("../data/surname-avoid.json").then((r) => r.json()),
-    ]);
-    babyExtra = be;
-    core = createBabyCore(cb, be, NG);
-    surnameConflicts = NG.createSurnameConflict(sa, (ch) => core.charInfo(ch).pinyin);
-
-    populateZodiacSelect();
-    decorateMonthSelect();
     bindOptionRows();
     bindGenerationField();
+    bindBirthSelects();
     bindMeaningField();
     bindStepNav();
     bindResultActions();
     bindResetForm();
+    // 還沒載完就重新整理時，瀏覽器會自己填回輸入框，但沒有寫進 state，先統一成預設值。
+    clearStep1Fields();
+    clearStep2Fields();
+    $("#btn-start-own").addEventListener("click", () => {
+      viewHistory.forward("step1");
+      showView("step1");
+    });
+    $("#btn-retry-data").addEventListener("click", retryData);
+
+    const ok = await loadData();
+    showDataError(!ok);
+    if (ok) onDataReady();
+  }
+
+  // 資料載入成功後才能做的事。第一次載入或重試成功時執行，只會跑一次。
+  function onDataReady() {
+    populateZodiacSelect();
+    decorateMonthSelect();
 
     let sharedList = null;
     const sharedAll = NG.readSharedAllFromUrl();
@@ -511,10 +573,6 @@
     }
     if (sharedList) renderSharedCandidates(sharedList);
     hasSharedContent = !!sharedList;
-    $("#btn-start-own").addEventListener("click", () => {
-      viewHistory.forward("step1");
-      showView("step1");
-    });
 
     initViewHistory();
   }
@@ -531,7 +589,10 @@
     const cur = viewHistory.current();
     if (cur) {
       const session = NG.loadSession("baby", viewHistory.sid);
-      if (session) {
+      if (session && formHasContent()) {
+        // 重新整理後，資料還沒載完就已經重新填寫：以現在填的為準，不拿之前的內容蓋掉。
+        if (cur.ngView !== "shared") view = "step1";
+      } else if (session) {
         restoreSession(session);
         view = cur.ngView;
         depth = cur.ngDepth;
@@ -542,7 +603,7 @@
     if (fallback === "shared" && !hasSharedContent) fallback = "step1";
     if (fallback !== view) { view = fallback; depth = 0; }
     viewHistory.replace(view, depth);
-    showView(view);
+    showView(view, true); // 載入期間就能填表單，載完不能把正在填的人拉走
   }
 
   function saveSession() {
@@ -583,7 +644,8 @@
   }
 
   // 只負責畫面切換，不碰 history（history 由呼叫端或 popstate 處理）。
-  function showView(view) {
+  // keepPosition：留在表單時不捲動；結果與分享畫面照常捲動。
+  function showView(view, keepPosition) {
     if (view === "result" && lastCandidates.length === 0) view = "step2";
     if (view === "shared" && !hasSharedContent) view = "step1";
     currentView = view;
@@ -609,7 +671,7 @@
     $("#result-section").hidden = true;
     $(".form-card").hidden = false;
     hideStepError();
-    goToStep(view === "step2" ? 2 : 1);
+    goToStep(view === "step2" ? 2 : 1, keepPosition);
   }
 
   // 收藏查看區塊（5.：候選卡收藏/取消收藏時都要呼叫，讓區塊即時同步）。
@@ -626,7 +688,11 @@
       opt.textContent = z.label;
       select.appendChild(opt);
     });
-    select.addEventListener("change", () => { state.zodiacId = select.value; });
+  }
+
+  function bindBirthSelects() {
+    $("#birth-month").addEventListener("change", (e) => { state.birthMonth = e.target.value; });
+    $("#zodiac").addEventListener("change", (e) => { state.zodiacId = e.target.value; });
   }
 
   function decorateMonthSelect() {
@@ -636,7 +702,6 @@
       const bonus = babyExtra.monthTagBonus[opt.value];
       if (bonus) opt.textContent = opt.value + " 月（" + bonus.themeLabel + "）";
     });
-    select.addEventListener("change", () => { state.birthMonth = select.value; });
   }
 
   function bindOptionRows() {
@@ -847,6 +912,7 @@
     $("#btn-prev").addEventListener("click", () => { hideStepError(); viewHistory.backTo("step1"); });
     $("#baby-form").addEventListener("submit", (e) => {
       e.preventDefault();
+      if (!viewHistory) return; // 資料還沒載完，在輸入框按 Enter 也會走到這裡
       // 第 1 頁必填已經在「下一步」擋過一次，這裡是防呆（例如瀏覽器上一頁/下一頁回到第 2 頁的情境）。
       const errors = validateStep1();
       if (errors.length > 0) { showStepError(errors); return; }
@@ -856,7 +922,7 @@
     });
   }
 
-  function goToStep(step) {
+  function goToStep(step, keepPosition) {
     currentStep = step;
     $("#step-1").hidden = step !== 1;
     $("#step-2").hidden = step !== 2;
@@ -866,7 +932,7 @@
     $("#step-indicator").textContent = step === 1
       ? "第 1 頁／共 2 頁：基本條件"
       : "第 2 頁／共 2 頁：寓意/祝福";
-    NG.scrollToWorkArea($("#step-indicator"));
+    if (!keepPosition) NG.scrollToWorkArea($("#step-indicator"));
   }
 
   function bindResultActions() {
@@ -984,10 +1050,11 @@
     $("#lock-status").hidden = true;
 
     // 清掉 sessionStorage 裡這個頁面實例存的表單狀態，不然清空後重新整理又會還原回剛才的選項。
-    NG.clearSession("baby", viewHistory.sid);
+    // 資料還沒載完時 viewHistory 還沒建立，識別碼從瀏覽紀錄讀（重新整理的情況才會有）。
+    NG.clearSession("baby", viewHistory ? viewHistory.sid : (window.history.state || {}).ngSid);
 
     // 回到步驟 1：跟「修改條件」同一套退回瀏覽紀錄的做法（NG.createViewHistory），不是另推一筆新紀錄。
-    viewHistory.backTo("step1");
+    if (viewHistory) viewHistory.backTo("step1");
     NG.toast("已清空，重新開始填寫");
   }
 

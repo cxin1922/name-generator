@@ -57,11 +57,30 @@
   let viewHistory = null;
   let currentView = "step1";
   let hasSharedContent = false;
+  const LOAD_TIMEOUT = 15000; // 資料檔 15 秒還沒收完就當成載入失敗，讓「重新載入」出現
 
   function $(sel) { return document.querySelector(sel); }
   function $all(sel) { return Array.from(document.querySelectorAll(sel)); }
 
   // ---------- 資料 ----------
+
+  // 已經載好或還在載的資料檔。重試時只重抓失敗的，網路慢的時候每重試一次都會有進度。
+  const dataFiles = {};
+
+  function fetchJson(file) {
+    if (!dataFiles[file]) {
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), LOAD_TIMEOUT);
+      dataFiles[file] = fetch("../data/" + file, { signal: stop.signal }).then((r) => {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      }).catch((e) => {
+        delete dataFiles[file];
+        throw e;
+      }).finally(() => clearTimeout(timer));
+    }
+    return dataFiles[file];
+  }
 
   function isValidEntry(n) {
     return n && typeof n.name === "string" && /^[A-Za-z]+$/.test(n.name) &&
@@ -256,11 +275,7 @@
 
   function ensureCharMap() {
     if (charMapPromise) return charMapPromise;
-    charMapPromise = fetch("../data/char-sounds.json")
-      .then((r) => {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      })
+    charMapPromise = fetchJson("char-sounds.json")
       .then((data) => {
         charMap = buildCharMap(data);
       })
@@ -529,20 +544,31 @@
   // ---------- 初始化 ----------
 
   async function init() {
+    const btn = $("#btn-generate");
+    btn.disabled = true;
+    btn.textContent = "名字資料載入中…";
     buildLetterButtons();
     bindForm();
     bindResultActions();
     NG.initFavoritesDrawer(TOOL);
     NG.refreshFavorites();
-
-    const fetchJson = (url) => fetch(url).then((r) => {
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.json();
+    $("#btn-start-own").addEventListener("click", () => {
+      viewHistory.forward("step1");
+      showView("step1");
     });
+    $("#btn-retry-data").addEventListener("click", retryData);
+
+    const ok = await loadData();
+    showDataError(!ok);
+    if (ok) onDataReady();
+  }
+
+  // 失敗時回傳 false，不丟例外
+  async function loadData() {
     // 取自 Wiktionary 的讀音另放一個檔（CC BY-SA 4.0）；載入失敗時這些名字當作沒有發音資料。
-    const wiktPromise = fetchJson("../data/english-name-sounds-wiktionary.json").catch(() => null);
+    const wiktPromise = fetchJson("english-name-sounds-wiktionary.json").catch(() => null);
     try {
-      const data = await fetchJson("../data/english-names.json");
+      const data = await fetchJson("english-names.json");
       names = (data && Array.isArray(data.names) ? data.names : []).filter(isValidEntry).map((n) => {
         const entry = { name: n.name, gender: n.gender, popularity: n.popularity };
         if (isValidSound(n.zhSound)) entry.zhSound = n.zhSound.slice();
@@ -553,6 +579,7 @@
     } catch (e) {
       names = [];
     }
+    if (names.length === 0) return false;
     byName = new Map(names.map((n) => [n.name, n]));
     const wikt = await wiktPromise;
     (wikt && Array.isArray(wikt.names) ? wikt.names : []).forEach((w) => {
@@ -560,11 +587,39 @@
       if (entry && !entry.zhSound && isValidSound(w.zhSound)) entry.zhSound = w.zhSound.slice();
       if (entry && !entry.kk && typeof w.kk === "string" && KK_RE.test(w.kk)) entry.kk = w.kk;
     });
-    if (names.length === 0) {
-      $("#btn-generate").disabled = true;
-      NG.toast("名單載入失敗，請重新整理頁面");
+    return true;
+  }
+
+  function showDataError(on) {
+    const btn = $("#btn-generate");
+    $("#data-error").hidden = !on;
+    btn.disabled = on;
+    btn.textContent = "產生英文名字";
+  }
+
+  async function retryData() {
+    const retry = $("#btn-retry-data");
+    retry.disabled = true;
+    retry.textContent = "重新載入中…";
+    // 讀音資料也失敗過就一起重抓，不然已經填好的中文名字不會拿來比對。
+    if (charMapFailed) {
+      charMapFailed = false;
+      charMapPromise = null;
+      updateZhNotice();
+      if (state.zhName) ensureCharMap().then(updateZhNotice);
     }
-    refreshLetterAvailability(false);
+    const ok = await loadData();
+    retry.disabled = false;
+    retry.textContent = "重新載入";
+    showDataError(!ok);
+    if (ok) onDataReady();
+    NG.toast(ok ? "名字資料載入好了，可以產生名字" : "還是載入失敗，請檢查網路後再試一次");
+  }
+
+  // 資料載入成功後才能做的事。第一次載入或重試成功時執行，只會跑一次。
+  function onDataReady() {
+    // 載入期間選的字母，如果目前的性別沒有這個開頭的名字會被取消，要說明。
+    refreshLetterAvailability(true);
 
     let sharedList = [];
     const sharedAll = NG.readSharedAllFromUrl();
@@ -576,10 +631,6 @@
     }
     hasSharedContent = sharedList.length > 0;
     if (hasSharedContent) renderSharedCandidates(sharedList);
-    $("#btn-start-own").addEventListener("click", () => {
-      viewHistory.forward("step1");
-      showView("step1");
-    });
 
     initViewHistory();
   }
@@ -593,7 +644,11 @@
     const cur = viewHistory.current();
     if (cur) {
       const session = NG.loadSession(TOOL, viewHistory.sid);
-      if (session) {
+      if (session && (formHasContent() || $("#zh-name-input").value)) {
+        // 重新整理後，資料還沒載完就已經重新填寫：以現在填的為準，不拿之前的內容蓋掉。
+        // 輸入法選字中的字還沒寫進 state，所以另外看輸入框。
+        if (cur.ngView !== "shared") view = "step1";
+      } else if (session) {
         restoreSession(session);
         view = VIEW_ORDER.indexOf(cur.ngView) >= 0 ? cur.ngView : "step1";
         depth = cur.ngDepth;
@@ -604,7 +659,7 @@
     if (fallback === "shared" && !hasSharedContent) fallback = "step1";
     if (fallback !== view) { view = fallback; depth = 0; }
     viewHistory.replace(view, depth);
-    showView(view);
+    showView(view, true); // 載入期間就能填表單，載完不能把正在填的人拉走
   }
 
   function saveSession() {
@@ -678,7 +733,8 @@
   }
 
   // 只負責畫面切換，不碰 history。
-  function showView(view) {
+  // keepPosition：留在表單時不捲動；結果與分享畫面照常捲動。
+  function showView(view, keepPosition) {
     if (view === "result" && lastCandidates.length === 0) view = "step1";
     if (view === "shared" && !hasSharedContent) view = "step1";
     if (VIEW_ORDER.indexOf(view) < 0) view = "step1";
@@ -699,7 +755,7 @@
     }
     $("#result-section").hidden = true;
     $(".form-card").hidden = false;
-    NG.scrollToWorkArea($(".form-card"));
+    if (!keepPosition) NG.scrollToWorkArea($(".form-card"));
   }
 
   // ---------- 表單 ----------
@@ -838,7 +894,6 @@
 
   // 全部是預設值直接清；有內容才確認。清表單、結果、已看過紀錄與 sessionStorage，收藏保留。
   function resetForm() {
-    if (!viewHistory) return;
     if (formHasContent() && !window.confirm("確定要清空重新填寫嗎？已選的條件與目前的結果都會被清除。")) return;
     state.gender = DEFAULT_GENDER;
     state.letters = [];
@@ -856,8 +911,9 @@
     seenNames.clear();
     $("#candidate-grid").innerHTML = "";
     renderSummary();
-    NG.clearSession(TOOL, viewHistory.sid);
-    viewHistory.backTo("step1");
+    // 資料還沒載完時 viewHistory 還沒建立，識別碼從瀏覽紀錄讀（重新整理的情況才會有）。
+    NG.clearSession(TOOL, viewHistory ? viewHistory.sid : (window.history.state || {}).ngSid);
+    if (viewHistory) viewHistory.backTo("step1");
     NG.toast("已清空，重新開始填寫");
   }
 
@@ -873,6 +929,18 @@
     });
   }
 
+  // 等字音表。還沒載完時，按下的那顆按鈕停用並寫出載入中，不然看起來像沒反應。
+  async function waitCharMap() {
+    if (charMap || charMapFailed) return;
+    const btn = $(currentView === "result" ? "#btn-regenerate" : "#btn-generate");
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "名字資料載入中…";
+    await ensureCharMap();
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+
   // 有填中文名字時先等字音表載入，再決定這批要不要做發音比對；沒填時跟第一階段的抽樣完全相同。
   async function runGeneration() {
     if (names.length === 0 || !viewHistory || generating) return;
@@ -881,7 +949,7 @@
       const pre = [];
       let zhChars = null;
       if (state.zhName) {
-        await ensureCharMap();
+        await waitCharMap();
         updateZhNotice();
         if (charMapFailed) {
           pre.push("發音比對資料載入失敗，這次沒有依中文名字比對");
