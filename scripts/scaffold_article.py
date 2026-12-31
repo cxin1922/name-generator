@@ -37,6 +37,8 @@ HTML（docs/drafts/<slug>.html → articles/<slug>.html）：
    這是合理假設，不是查證過的事實。
    這一行必須在草稿裡唯一存在，抓不到或出現超過一次都直接報錯，不猜測
    別的斷點位置。
+5. 延伸閱讀區前後加上 <!-- ARTICLES:RELATED:START/END --> 標記（英文文章也是），
+   草稿已經有就不重複加。區塊內容之後由 build_article_links.py 依清單產生。
 
 MD（docs/drafts/<slug>.md → articles/<slug>.md）：
 1. 草稿第一行必須是 `# {標題}` 格式，讀出標題文字，在輸出最前面加一行
@@ -47,9 +49,8 @@ MD（docs/drafts/<slug>.md → articles/<slug>.md）：
    頁連結，以及「## 附：」開頭的工作附錄，正式版不留）。這一行同樣必須
    在草稿裡唯一存在，抓不到或超過一次就報錯。
 
-這支腳本不處理、也不會去碰：html 的「延伸閱讀」整段（草稿本文已經包含，
-是作者自己寫的）、首頁/工具頁/FAQ/sitemap 的交叉連結、articles/index.html
-的卡片——這些需要人工判斷。
+這支腳本不處理：延伸閱讀的內容、列表頁與首頁的文章卡片（在 scripts/articles/
+的清單加一筆，再跑 build_article_links.py），以及工具頁/FAQ/sitemap 的交叉連結。
 
 已知限制：上面的斷點規則只對「發布於 上架時填」這個現行草稿格式成立。
 2026 年 12 月中以前的幾篇舊草稿（例如最早的寵物分類三篇、多篇「常見名字」
@@ -179,6 +180,24 @@ def transform_html(text, summary):
     text = text.replace(DATE_PLACEHOLDER, f"發布於 {date_str}", 1)
     summary.append(f"發布日期換成「發布於 {date_str}」")
 
+    # 5. 延伸閱讀區的標記
+    return add_related_markers(text, summary)
+
+
+def add_related_markers(text, summary):
+    """在延伸閱讀區前後加 ARTICLES:RELATED 標記，已經有就不動。"""
+    start, end = "<!-- ARTICLES:RELATED:START -->", "<!-- ARTICLES:RELATED:END -->"
+    counts = (text.count(start), text.count(end))
+    if counts == (1, 1):
+        summary.append("草稿已有 ARTICLES:RELATED 標記，沿用")
+        return text
+    if counts != (0, 0):
+        raise ScaffoldError(f"html 裡的 ARTICLES:RELATED 標記應各有一個（START {counts[0]} 個、END {counts[1]} 個）")
+    text, n = re.subn(r'^([ \t]*)<section class="related-articles">.*?</section>[ \t]*\n',
+                      lambda m: f"{m[1]}{start}\n{m[0]}{m[1]}{end}\n", text, flags=re.S | re.M)
+    if n != 1:
+        raise ScaffoldError(f"html 裡的延伸閱讀區應該唯一存在，實際找到 {n} 次，無法加標記")
+    summary.append("延伸閱讀區加上 ARTICLES:RELATED 標記")
     return text
 
 
@@ -223,6 +242,8 @@ def transform_html_en(text, summary, slug):
                         '<a href="/en/">Home</a> &gt; <a href="/en/articles/">Articles</a> &gt; ', "麵包屑")
     text = re.sub(r'  <div class="ad-slot">.*?</div>\n\n?', "", text, flags=re.S)
     summary.append("麵包屑改連英文區，拿掉廣告版位")
+
+    text = add_related_markers(text, summary)
 
     # 發布日期先不填
     line = EN_DATE_LINE.format(EN_DATE_PLACEHOLDER)
@@ -338,8 +359,9 @@ def main_en(args):
         print(f"錯誤：{e}")
         return 1
     print()
-    print("還需要另外處理：en/articles/index.html 的文章卡片、相關頁面的連結、sitemap.xml（英文區上線時才產生）")
+    print("還需要另外處理：在 scripts/articles/en.json 加上這篇、相關頁面的連結、sitemap.xml（英文區上線時才產生）")
     print("建議接著跑：")
+    print("  python scripts/build_article_links.py")
     print("  python scripts/sync_shared_chrome.py --check")
     print("  python -X utf8 scripts/check_en_site.py")
     print("  check_related.py --lang en --root <這個 repo 的資料夾>")
@@ -384,10 +406,11 @@ def main():
         print("  " + line)
     print()
     print("這支腳本只處理這兩個檔案本身。還需要另外手動或交給 agent 處理：")
-    print("  - articles/index.html 的文章卡片")
-    print("  - 首頁／工具頁／FAQ 的交叉連結")
+    print("  - 在 scripts/articles/zh.json 加上這篇（列表卡片與延伸閱讀由 build_article_links.py 產生）")
+    print("  - 工具頁／FAQ 的交叉連結")
     print("  - sitemap.xml")
     print("建議接著跑：")
+    print("  python scripts/build_article_links.py")
     print("  python scripts/build_sitemap.py")
     print("  python scripts/sync_shared_chrome.py --check")
     return 0

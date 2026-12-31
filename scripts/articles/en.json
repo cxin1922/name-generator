@@ -1,0 +1,78 @@
+{
+  "code": "en",
+  "articleBase": "/en/articles/",
+  "relatedTitle": "Related reading",
+  "home": [
+    {
+      "slug": "how-to-choose-a-chinese-name"
+    },
+    {
+      "slug": "how-to-write-your-name-in-chinese"
+    },
+    {
+      "slug": "easy-to-pronounce-chinese-names"
+    },
+    {
+      "slug": "taiwanese-names"
+    }
+  ],
+  "groups": [
+    {
+      "id": "cat-chinese",
+      "title": "Chinese Names",
+      "jumpLabel": "Chinese Names",
+      "toolUrl": "/en/chinese-name-generator/",
+      "toolText": "Find a Chinese name →",
+      "articles": [
+        {
+          "slug": "how-to-choose-a-chinese-name",
+          "no": "外1",
+          "title": "How to Choose a Chinese Name That Sounds Like a Real Name",
+          "summary": "Start with a common surname, then pick a given name by meaning. Includes six example names, a surname table, and when Taiwan asks for a Chinese name."
+        },
+        {
+          "slug": "how-to-write-your-name-in-chinese",
+          "no": "外2",
+          "title": "How to Write Your Name in Chinese: By Sound or as a Real Chinese Name",
+          "summary": "See how Daniel, Emma, Michael and other English names are written in Taiwan, how to type and check the characters, and when a real Chinese name suits you better."
+        },
+        {
+          "slug": "easy-to-pronounce-chinese-names",
+          "no": "外7",
+          "title": "Easy-to-Pronounce Chinese Names for English Speakers, and the Sounds to Avoid",
+          "summary": "Skip zh, q and x, and your friends have a better chance. Includes 15 real names from Taiwan, sound hints, and a few close to English names."
+        },
+        {
+          "slug": "taiwanese-names",
+          "no": "外3",
+          "title": "Taiwanese Names for Boys and Girls: Common Names by Generation, With Meanings",
+          "summary": "Which names did Taiwan give its children in 1950, 1990 and 2020? See 34 real names by generation, with meanings, pinyin and Taiwanese spelling."
+        },
+        {
+          "slug": "chinese-names-that-mean-moon-flower-snow",
+          "no": "外4",
+          "title": "Chinese Names That Mean Moon, Flower or Snow, and What the Characters Really Say",
+          "summary": "Yue can be the moon or a pearl. See which nature names say what you want, which are easy to misread, and which generation uses them."
+        },
+        {
+          "slug": "chinese-names-that-mean-dragon-phoenix",
+          "no": "外5",
+          "title": "Chinese Names That Mean Dragon or Phoenix, and the Strong Names People Use Now",
+          "summary": "Golden Dragon was once a top name for men in Taiwan. See when dragon and phoenix names peaked, and which characters sound strong today."
+        },
+        {
+          "slug": "unisex-chinese-names",
+          "no": "外8",
+          "title": "Unisex Chinese Names: Real Names Shared by Men and Women in Taiwan",
+          "summary": "Looking for a gender-neutral Chinese name? Here are ten that men and women in Taiwan both use, with meanings, plus why the last character matters most."
+        },
+        {
+          "slug": "chinese-middle-names",
+          "no": "外6",
+          "title": "Do Chinese Names Have Middle Names? How to Use a Chinese Name as One",
+          "summary": "Chinese names have no middle name, but it can look that way in English. See why, and how some families use a Chinese given name as one."
+        }
+      ]
+    }
+  ]
+}
