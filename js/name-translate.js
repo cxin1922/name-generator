@@ -472,11 +472,17 @@ function createNtCore(data, soundData) {
 
   // ---------- 結果 ----------
 
+  // 名字、讀音專用：瀏覽器翻譯頁面時維持原樣（translate="no"）
+  function keep(x) {
+    x.translate = false;
+    return x;
+  }
+  // 有 lang 的是日文或韓文結果，一律不翻譯
   function el(tag, cls, text, lang) {
     const x = document.createElement(tag);
     if (cls) x.className = cls;
     if (text !== undefined) x.textContent = text;
-    if (lang) x.lang = lang;
+    if (lang) keep(x).lang = lang;
     return x;
   }
 
@@ -528,7 +534,7 @@ function createNtCore(data, soundData) {
     const row = el("div", "nt-line");
     const body = el("div", "nt-line-text");
     if (o.title) body.appendChild(el("div", "nt-reading-label", o.title));
-    const name = el("div", "candidate-name nt-name", "", o.lang);
+    const name = keep(el("div", "candidate-name nt-name", "", o.lang));
     const cut = o.text.indexOf(" ");
     (cut < 0 ? [o.text] : [o.text.slice(0, cut), o.text.slice(cut + 1)]).forEach((t, i) => {
       if (i > 0) name.appendChild(document.createTextNode(" "));
@@ -546,7 +552,7 @@ function createNtCore(data, soundData) {
       const p = el("p", "nt-found", "查得到的字：");
       part.found.forEach((f, i) => {
         p.appendChild(document.createTextNode((i > 0 ? "、" : "") + f.c + " "));
-        p.appendChild(el("span", "", f.text, lang));
+        p.appendChild(keep(el("span", "", f.text, lang)));
       });
       x.appendChild(p);
     }
@@ -559,9 +565,9 @@ function createNtCore(data, soundData) {
     const box = el("div", "nt-cells");
     part.found.forEach((f) => {
       const one = el("div", "nt-cell");
-      one.appendChild(el("div", "nt-cell-char", f.c));
+      one.appendChild(keep(el("div", "nt-cell-char", f.c)));
       one.appendChild(el("div", "nt-cell-text", convert ? convert(f.text) : f.text, lang));
-      one.appendChild(el("div", "nt-cell-roman", f.roman));
+      one.appendChild(keep(el("div", "nt-cell-roman", f.roman)));
       box.appendChild(one);
     });
     x.appendChild(box);
@@ -696,7 +702,7 @@ function createNtCore(data, soundData) {
     }[kind].filter((x) => x[1].complete);
     list.forEach((x, i) => {
       p.appendChild(document.createTextNode((i > 0 ? "；" : "切換後，") + x[0] + "是 "));
-      p.appendChild(el("span", "", x[2], x[3]));
+      p.appendChild(keep(el("span", "", x[2], x[3])));
     });
   }
 
@@ -718,7 +724,7 @@ function createNtCore(data, soundData) {
     box.textContent = "";
     current.result.chars.forEach((x, i) => {
       const c = el("div", "candidate-card nt-char");
-      c.appendChild(el("h4", "nt-char-glyph", x.c));
+      c.appendChild(keep(el("h4", "nt-char-glyph", x.c)));
       KINDS.forEach((k) => {
         const r = x[k.key];
         const row = el("div", "nt-reading");
@@ -729,12 +735,12 @@ function createNtCore(data, soundData) {
         if (items.length === 0) {
           body.appendChild(el("span", "nt-missing", k.miss));
         } else if (items.length === 1) {
-          body.appendChild(el("span", "nt-reading-one", items[0].text, k.lang));
+          body.appendChild(keep(el("span", "nt-reading-one", items[0].text, k.lang)));
         } else {
           const opts = el("div", "option-row nt-switch");
           opts.setAttribute("role", "group");
           opts.setAttribute("aria-label", x.c + "的" + k.label);
-          items.forEach((y) => opts.appendChild(choice(y.text, y.on, "", "read-" + k.key + "-" + i + "-" + y.n, () => pickReading(k.key, i, y.n), k.lang)));
+          items.forEach((y) => opts.appendChild(keep(choice(y.text, y.on, "", "read-" + k.key + "-" + i + "-" + y.n, () => pickReading(k.key, i, y.n), k.lang))));
           body.appendChild(opts);
         }
         if (k.key === "kr" && r.rewrite) body.appendChild(rewriteNote(x.c, r.rewrite));

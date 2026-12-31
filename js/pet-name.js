@@ -1376,6 +1376,7 @@ function createPetGen(core, pinyinOf) {
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "icon-btn pet-char-chip";
+      chip.translate = false;
       chip.textContent = ch;
       chip.dataset.char = ch;
       chip.dataset.pos = pos || "";
@@ -1467,6 +1468,7 @@ function createPetGen(core, pinyinOf) {
 
     const name = document.createElement("div");
     name.className = "candidate-name";
+    name.translate = false; // 瀏覽器翻譯頁面時，名字與讀音維持原樣（translate="no"）
     name.textContent = c.fullName;
     card.appendChild(name);
 

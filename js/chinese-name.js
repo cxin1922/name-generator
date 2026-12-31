@@ -1220,8 +1220,14 @@ function createCnCore(data) {
     if (text !== undefined) x.textContent = text;
     return x;
   }
+  // 名字、讀音專用：瀏覽器翻譯頁面時維持原樣（translate="no"）
+  function keep(x) {
+    x.translate = false;
+    return x;
+  }
+  // 中文字與拼音都用這個產生，一律不翻譯
   function langEl(tag, lang, text, cls) {
-    const x = el(tag, cls, text);
+    const x = keep(el(tag, cls, text));
     x.lang = lang;
     return x;
   }
@@ -1319,7 +1325,7 @@ function createCnCore(data) {
     const facts = el("dl", "cng-facts");
     if (different) row(facts, "Simplified", [langEl("span", "zh-Hans", c.simplified, "cng-simplified")]);
     row(facts, "Pinyin", byPlace(c.pinyin, latin));
-    row(facts, "Sounds roughly like", byPlace(c.sounds, (t) => el("span", "", t)));
+    row(facts, "Sounds roughly like", byPlace(c.sounds, (t) => keep(el("span", "", t))));
     card.appendChild(facts);
 
     card.appendChild(el("h4", "cng-label", "What each character means"));

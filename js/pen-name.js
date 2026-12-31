@@ -1360,6 +1360,12 @@ function createPenGen(core) {
     return x;
   }
 
+  // 名字、讀音專用：瀏覽器翻譯頁面時維持原樣（translate="no"）
+  function keep(x) {
+    x.translate = false;
+    return x;
+  }
+
   function actionBtn(text, onClick) {
     const b = el("button", "icon-btn", text);
     b.type = "button";
@@ -1370,8 +1376,8 @@ function createPenGen(core) {
   // miss（沒符合的條件）、origin（由來）只有結果區的卡片會有。
   function renderCard(c, miss, origin) {
     const card = el("div", "candidate-card");
-    card.appendChild(el("div", "candidate-name", c.fullName));
-    if (c.pinyin) card.appendChild(el("div", "candidate-pinyin", c.pinyin));
+    card.appendChild(keep(el("div", "candidate-name", c.fullName)));
+    if (c.pinyin) card.appendChild(keep(el("div", "candidate-pinyin", c.pinyin)));
     const meaning = el("div", "candidate-meaning");
     const lines = c.meaningSummary.split("\n");
     if (origin) lines.unshift(origin.text + (origin.hint ? "（熟人容易認出來）" : ""));

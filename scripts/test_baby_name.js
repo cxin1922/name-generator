@@ -633,7 +633,7 @@ const LIMIT = (gender, key) => (key === "" ? [85, 4] : gender === "female" && ke
     const c = cond({ gender: label.includes("女") ? "female" : label.includes("男") ? "male" : "unisex", meaningOrder: order, zodiacId: zodiac ? zodiac.id : "", birthMonth: (label.match(/月份 (\d+) 月/) || [])[1] || "" });
     const gen = (label.match(/固定字輩「(.)」/) || [])[1];
     if (gen) Object.assign(c, { useGenerationChar: true, generationChar: gen });
-    block.split('<div class="candidate-name">').slice(1).forEach((card) => {
+    block.split(/<div class="candidate-name"[^>]*>/).slice(1).forEach((card) => {
       cards += 1;
       const lines = card.match(/candidate-meaning">(.*?)<\/div>/)[1].split("<br>");
       const chars = lines.map((l) => l[0]);

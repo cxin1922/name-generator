@@ -478,7 +478,7 @@
         if (rows.length) {
           // 名字連到它自己的查詢結果：名字榜的名字不帶姓，同名同姓榜的姓名帶姓；性別用它所在的榜，版本與比對範圍沿用目前的
           h += (gs.length > 1 ? '<p class="cn-homo-sound">' + GW[g] + "：如下</p>" : "") + '<ul class="cn-homo-list">' +
-            rows.map((r) => '<li><a class="cn-homo-link" href="' + esc(location.pathname + queryHash(r.s, r.n, g)) + '" data-s="' + esc(r.s) +
+            rows.map((r) => '<li><a class="cn-homo-link" translate="no" href="' + esc(location.pathname + queryHash(r.s, r.n, g)) + '" data-s="' + esc(r.s) +
               '" data-n="' + esc(r.n) + '" data-g="' + g + '"><strong>' + esc(r.name) + "</strong></a> <small>第 " + r.rank + " 名，" + fmt(r.count) + " 人</small>" +
               (r.note ? "<br><small>（" + esc(r.note) + "）</small>" : "") + "</li>").join("") + "</ul>";
         } else if (gs.length > 1) {
@@ -619,8 +619,8 @@
       gs.forEach((g) => e.given[g].forEach((row) => {
         if (norm(row[0]).indexOf(norm(ch)) >= 0 && names.indexOf(row[0]) < 0) names.push(row[0]);
       }));
-      body += '<div class="cn-char"><p class="cn-char-head"><span class="cn-char-glyph">' + esc(ch) + "</span>" +
-        (names.length ? "出現在 <strong>" + names.length + "</strong> 個常見名字裡</p>" + '<p class="cn-char-names">' + esc(nameList(names)) + "</p>"
+      body += '<div class="cn-char"><p class="cn-char-head"><span class="cn-char-glyph" translate="no">' + esc(ch) + "</span>" +
+        (names.length ? "出現在 <strong>" + names.length + "</strong> 個常見名字裡</p>" + '<p class="cn-char-names" translate="no">' + esc(nameList(names)) + "</p>"
           : "沒有出現在前 100 名的" + genderPhrase(gs) + "名字裡</p>") + "</div>";
     });
     useSource(v);

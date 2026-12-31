@@ -832,7 +832,7 @@ const limitOf = (gender, key) => (key === "" ? [90, 4] : NARROW[gender].includes
     const what = block.slice(0, block.indexOf("</p>"));
     if (!HANZI.some((s) => what.startsWith(s))) return;
     cards += 1;
-    check(block.split('<div class="candidate-name">')[1], parse(what), what);
+    check(block.split(/<div class="candidate-name"[^>]*>/)[1], parse(what), what);
   });
   ok(cards === 4, "說明區的漢字類示範卡要有 4 張", cards);
   const home = read("index.html").split('<div class="candidate-name">');
@@ -896,7 +896,7 @@ function checkDemoCards(styleLabel, data, shownIs) {
   read("novel-name", "index.html").split('<p class="hero-demo-label">').slice(1).forEach((block) => {
     const what = block.slice(0, block.indexOf("</p>"));
     if (!what.startsWith(styleLabel)) return;
-    const shown = block.match(/candidate-name">(.*?)</)[1];
+    const shown = block.match(/candidate-name"[^>]*>(.*?)</)[1];
     // 取最長的相符名字（科幻資料同時有「夷」和「辛夷」時要認成「辛夷」）
     const e = data.names.filter((x) => shownIs(shown, x)).sort((x, y) => nameOf(y).length - nameOf(x).length)[0];
     if (!e) { ok(false, styleLabel + "示範卡的名字不在資料裡", shown); return; }
@@ -1235,7 +1235,7 @@ const fn = (name) => src.match(new RegExp("  function " + name + "\\([\\s\\S]*?\
   checkDemoCards(NAME, DATA, (shown, x) => (style === "fantasy" ? shown.startsWith(x.name + " ") : shown.endsWith(" " + x.name))).forEach(({ e, shown, block }) => {
     const s2 = DATA.surnames.find((x) => x.surname === (style === "fantasy" ? shown.slice(e.name.length + 1) : shown.slice(0, -e.name.length - 1)));
     ok(!!s2, NAME + "示範卡的姓氏不在資料裡", shown);
-    if (s2 && style === "japanese") same(block.match(/candidate-pinyin">(.*?)</)[1], s2.reading + " " + e.reading, "日系輕小說示範卡的讀音和資料不同");
+    if (s2 && style === "japanese") same(block.match(/candidate-pinyin"[^>]*>(.*?)</)[1], s2.reading + " " + e.reading, "日系輕小說示範卡的讀音和資料不同");
   });
 });
 

@@ -19,11 +19,12 @@
     clear   清空全部收藏：出現條件、取消與確認、其他本機資料不受影響、其他分頁同步
     unsaved 瀏覽器封鎖儲存或額度已滿：收藏、取消、清空沒有真的寫進去時要說沒有成功（抽屜另測英文頁），正常時訊息不變
     lang    瀏覽器翻譯把 <html lang> 改成別的語言後，產生、收藏、抽屜、清空的文字與總數都維持原本的語言（英文工具頁與筆名頁）
+    notrans 八個工具頁的結果、分享檢視、收藏抽屜、說明區範例：名字與讀音標了「不要翻譯」，字義、標籤、按鈕沒有被標到（不連翻譯服務）
     early   字庫延遲或載入失敗時，五個工具頁的收藏都能用
     others  菜市場名頁、日韓文名字翻譯頁、文章頁、首頁等沒有這顆按鈕；tools.json 與 FAV_TOOLS 對得上（所有語言的工具都比對）
     stats   中文頁的流量統計只在正式網域載入（英文頁要先同意，由 scripts/check_en_site.py 測）（和收藏無關，借用這裡的瀏覽器）。正式網域用攔截模擬，會從 googletagmanager.com
             下載真的 gtag.js，需要網路；統計請求一律攔下回 204，不會送出
-others、unsaved、lang 以外的段落只測中文工具頁；不同語言的收藏互不影響由 scripts/test_site_languages.py 測。
+others、unsaved、lang、notrans 以外的段落只測中文工具頁；不同語言的收藏互不影響由 scripts/test_site_languages.py 測。
 任何一項不符就印出來並以結束碼 1 結束。
 """
 import base64
@@ -36,7 +37,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
-PARTS = ["layout", "toggle", "switch", "share", "keys", "ten", "clear", "unsaved", "lang", "early", "others", "stats"]
+PARTS = ["layout", "toggle", "switch", "share", "keys", "ten", "clear", "unsaved", "lang", "notrans", "early", "others", "stats"]
 OPT = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
 BASE = "http://127.0.0.1:9"  # 只是名義上的網址，內容由 serve() 從檔案供應；本機網址才能用剪貼簿
 
@@ -738,6 +739,97 @@ def part_lang(site):
             for step in base:
                 ok(got[step] == base[step], f"{url} lang 改成 {lang}，{step}", got[step])
             ok(not re.search(r"\[\w+\]", json.dumps(got, ensure_ascii=False)), f"{url} lang 改成 {lang}，沒有方括號代號")
+
+
+def part_notrans(site):
+    """名字與讀音要標 translate="no"，瀏覽器翻譯頁面時才不會被改掉；其他文字不能標，否則翻譯不到。"""
+    keep = ".candidate-name, .candidate-pinyin, .candidate-kk"
+    chinese = keep + ", .cng-simplified, .cng-card [lang^=zh], .cng-guide [lang^=zh], .cng-facts > .cng-row:last-child dd span:not(.cng-place):not(:has(span))"
+    nt = keep + ", [lang=ja], [lang=ko], .nt-cell-char, .nt-cell-text, .nt-cell-roman, .nt-char-glyph, .nt-reading-one, .nt-reading .option-btn"
+    # 標了不翻譯的元素如果不是上面這些，就是誤標
+    look = """([box, keep]) => {
+        const all = [...document.querySelectorAll(box + ' *')].filter((e) => e.textContent.trim());
+        const want = all.filter((e) => e.matches(keep));
+        const say = (e) => (e.className || e.tagName) + ':' + e.textContent.trim().slice(0, 20);
+        return { n: want.length, miss: want.filter((e) => e.translate).map(say),
+            wrong: all.filter((e) => e.getAttribute('translate') === 'no' && !e.matches(keep)).map(say),
+            open: all.filter((e) => e.matches('.candidate-meaning, .candidate-tag, .icon-btn:not(.pet-char-chip), .cng-label, .cng-place, .nt-card-title, .nt-reading-label, h2, h3:not(.candidate-name)') && !e.translate).map(say) };
+    }"""
+
+    def check(page, where, box, sel, least):
+        got = page.evaluate(look, [box, sel])
+        ok(got["n"] >= least and not (got["miss"] or got["wrong"] or got["open"]), f"{where} 只有名字與讀音標了不翻譯", got)
+
+    def link(url, **c):
+        return url + "?shared=" + quote(base64.b64encode(json.dumps(c, ensure_ascii=False).encode()).decode(), safe="")
+
+    py = {"pinyin": "Shěn Zhīyǎ", "wadeGiles": "Shen Chih Ya", "meaningSummary": "知：明白\n雅：高雅", "matchedTags": ["文雅"]}
+    # 工具：網址、分享的名字、要標的元素、說明區至少幾個（沒有範例卡的是 0）
+    tools = {
+        "baby": (URL["baby"], {"fullName": "沈知雅", "name": "知雅", **py}, keep, 8),
+        "novel": (URL["novel"], {"fullName": "沈知雅", "name": "知雅", **py}, keep, 12),
+        "english": (URL["english"], {"fullName": "Emma", "name": "Emma"}, keep, 14),
+        "pet": (URL["pet"], {"fullName": "麻糬", "name": "麻糬"}, keep + ", .pet-char-chip", 0),
+        "pen": (URL["pen"], {"name": "月見草"}, keep, 14),
+        "chinese": (next(t["url"] for t in ALL_TOOLS if t["favKey"] == "chinese"), {"name": "宋嘉瑋"}, chinese, 32),
+    }
+    for key, (url, name, sel, guide) in tools.items():
+        page = site.open(link(url, id=key + "-new", tool=key, **name))
+        page.wait_for_selector("#shared-section .candidate-card")
+        # 寵物沒有讀音，只有名字
+        check(page, key + " 分享檢視", "#shared-section", sel, 1 if key == "pet" else 2)
+        if guide:
+            check(page, key + " 說明區", ".tool-guide", sel, guide)
+        page.context.close()
+
+        page = site.open(url, store={"baby": [{**favs("baby", 1)[0], **py}]})
+        if key == "chinese":
+            page.fill("#first-name", "Emma")
+        if key in ("baby", "novel"):
+            page.click("#btn-next")
+        if key == "novel":
+            page.click('[data-field="style"] [data-value="modern"]')
+        page.click("#btn-generate")
+        page.wait_for_selector("#candidate-grid .candidate-card")
+        cards = page.locator("#candidate-grid .candidate-card").count()
+        check(page, key + " 結果", "#candidate-grid", sel, cards if key == "pet" else cards + 1)
+        page.locator("#candidate-grid [data-fav-id]").first.click()
+        open_drawer(page)
+        check(page, key + " 收藏抽屜", "#fav-drawer", sel, 1)
+        if page.locator('[data-fav-switch="baby"]').is_visible():
+            page.click('[data-fav-switch="baby"]')
+            check(page, key + " 抽屜切到寶寶取名", "#fav-drawer", sel, 2)
+        page.context.close()
+
+    page = site.open("/name-translate/")
+    check(page, "日韓文翻譯 說明區", ".tool-guide", nt, 60)
+    page.fill("#nt-surname", "曾")
+    page.fill("#nt-given", "樂")
+    page.click("#btn-translate")
+    page.wait_for_selector("#nt-chars .nt-char")
+    check(page, "日韓文翻譯 結果", "#nt-results", nt, 20)
+    page.locator("#nt-chars").get_by_role("button", name="ㄩㄝˋ", exact=True).click()
+    check(page, "日韓文翻譯 逐字讀音", "#nt-chars", nt, 8)
+    # 「切換後，照中文發音是 …」這一句：讀音都有標，句子本身沒有標
+    got = page.evaluate("(() => { const p = document.querySelector('#nt-switch-note'); return [p.translate, [...p.children].map((e) => e.translate)]; })()")
+    ok(got[0] and len(got[1]) >= 4 and not any(got[1]), "日韓文翻譯 切換提示", got)
+    page.context.close()
+
+    # 排行表：200 個名字都要標（先顯示 30 名，展開後 100 名），排名、人數、欄名不能標
+    page = site.open("/common-name/")
+    shown = lambda: page.evaluate("[...document.querySelectorAll('.cn-name-btn')].filter((b) => b.getClientRects().length && b.translate === false).length")
+    check(page, "菜市場名 排行表", "#cn-ranking", ".cn-name-btn", 200)
+    ok(shown() == 60, "菜市場名 排行表 前 30 名看得到的名字都有標", shown())
+    page.click("#cn-rank-toggle")
+    ok(shown() == 200, "菜市場名 排行表 展開後 100 名的名字都有標", shown())
+    page.context.close()
+
+    page = site.open("/common-name/#q=宜婷&h=1")
+    page.wait_for_selector("#cn-cards .cn-homo-link")
+    cn = ".cn-char-glyph, .cn-char-names, .cn-homo-link, .cn-homo-link *"
+    check(page, "菜市場名 結果", "#cn-result", cn, 5)
+    ok(page.locator("#cn-cards .cn-lead").first.evaluate("(e) => e.translate"), "菜市場名 結論句沒有被標")
+    page.context.close()
 
 
 def part_early(site):

@@ -998,6 +998,7 @@
 
     const name = document.createElement("div");
     name.className = "candidate-name";
+    name.translate = false; // 瀏覽器翻譯頁面時，名字與讀音維持原樣（translate="no"）
     name.textContent = c.fullName;
     card.appendChild(name);
 
@@ -1006,6 +1007,7 @@
     if (entry && entry.kk) {
       const kk = document.createElement("div");
       kk.className = "candidate-kk";
+      kk.translate = false;
       kk.textContent = "[" + entry.kk + "]";
       kk.title = "KK 音標";
       card.appendChild(kk);

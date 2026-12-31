@@ -728,12 +728,14 @@ const NG = (function () {
 
     const name = document.createElement("div");
     name.className = "candidate-name";
+    name.translate = false; // 瀏覽器翻譯頁面時，名字與讀音維持原樣（translate="no"）
     name.textContent = c.fullName;
     card.appendChild(name);
 
     if (c.pinyin) {
       const py = document.createElement("div");
       py.className = "candidate-pinyin";
+      py.translate = false;
       py.textContent = c.wadeGiles ? c.pinyin + " ・ " + c.wadeGiles : c.pinyin;
       card.appendChild(py);
     }

@@ -1587,12 +1587,14 @@
 
     const name = document.createElement("div");
     name.className = "candidate-name";
+    name.translate = false; // 瀏覽器翻譯頁面時，名字與讀音維持原樣（translate="no"）
     name.textContent = c.fullName;
     card.appendChild(name);
 
     if (c.pinyin) {
       const py = document.createElement("div");
       py.className = "candidate-pinyin";
+      py.translate = false;
       // 威妥瑪拼音只有漢字類分類（古風武俠/現代都市/校園青春/懸疑驚悚）才會有值，
       // 音譯姓名庫（西方奇幻/日系/科幻）的 c.pinyin 本來就是 entry.reading，沒有 c.wadeGiles。
       py.textContent = c.wadeGiles ? c.pinyin + " ・ " + c.wadeGiles : c.pinyin;

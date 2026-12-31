@@ -730,7 +730,7 @@ const page = path.join(ROOT, "pen-name", "index.html");
 if (fs.existsSync(page)) {
   const html = fs.readFileSync(page, "utf8");
   const guide = html.slice(html.indexOf("tool-guide"));
-  const shown = Array.from(guide.matchAll(/class="candidate-name">([^<]+)</g)).map((m) => m[1]);
+  const shown = Array.from(guide.matchAll(/class="candidate-name"[^>]*>([^<]+)</g)).map((m) => m[1]);
   ok(shown.join() === EXAMPLES.flat().join(), "頁面上的例子和測試清單不同", shown);
 }
 {

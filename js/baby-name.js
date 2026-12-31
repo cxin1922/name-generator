@@ -1210,12 +1210,14 @@
 
     const name = document.createElement("div");
     name.className = "candidate-name";
+    name.translate = false; // 瀏覽器翻譯頁面時，名字與讀音維持原樣（translate="no"）
     name.textContent = c.fullName;
     card.appendChild(name);
 
     if (c.pinyin) {
       const py = document.createElement("div");
       py.className = "candidate-pinyin";
+      py.translate = false;
       // 威妥瑪拼音（簡化式）跟在漢語拼音後面用「・」分隔；查不到威妥瑪拼音時
       // （例如自訂輸入姓氏、字輩用字不在字庫裡）就只顯示漢語拼音，不留空白或寫 undefined。
       py.textContent = c.wadeGiles ? c.pinyin + " ・ " + c.wadeGiles : c.pinyin;
